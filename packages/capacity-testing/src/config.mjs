@@ -4,6 +4,7 @@ const PRODUCTION_HOSTS = new Set([
   "media.ayin.stream",
   "13.52.116.200",
   "13.63.216.89",
+  "51.210.105.79",
 ]);
 
 export const profiles = Object.freeze({

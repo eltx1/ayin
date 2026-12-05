@@ -38,7 +38,7 @@ No creator channels, actual user media, database records, credentials, persisten
 
 ## Transport and credential boundary
 
-The workflow reuses the existing `AYIN_DEPLOY_SSH_KEY`, isolated `ayin` account at `13.52.116.200`, and host fingerprint `SHA256:YoUNEx7Aizhzl99TReL4kGCyUY6KopzrPuPgRmhDC0Y`. Key acquisition uses the existing bounded helper; pin mismatch fails closed. SSH disables implicit configuration, requires the pinned known-host file and explicit identity, and checks the AYIN account boundaries. Nothing is copied to production and no bootstrap script runs.
+The workflow reuses the existing `AYIN_DEPLOY_SSH_KEY`, isolated `ayin` account at `51.210.105.79`, and host fingerprint `SHA256:EDd87Hv14U26N1hvE2gNHwmppqwv6afjL9yeGapyDaM`. Key acquisition uses the existing bounded helper; pin mismatch fails closed. SSH disables implicit configuration, requires the pinned known-host file and explicit identity, and checks the AYIN account boundaries. Nothing is copied to production and no bootstrap script runs.
 
 The provider runner executes only from the exact active release through `deploy/run-with-env.cjs /home/ayin/env/api.env`. Permanent service credentials remain there. They are never copied into CI, browser storage, logs or artifacts. Only short-lived, exact-length, exact-part grants travel over one private SSH JSONL pipe to Chromium. The configured R2 origin is attested in the same pinned SSH session and every grant must match it exactly.
 
