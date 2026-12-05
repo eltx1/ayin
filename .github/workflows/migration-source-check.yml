@@ -1,0 +1,20 @@
+name: Migration source connectivity
+on:
+  push:
+    branches: [ops/ovh-migration-check-20261205]
+    paths: [.github/workflows/migration-source-check.yml]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify EC2 SSH identity without logging in
+        shell: bash
+        run: |
+          set -euo pipefail
+          keyfile="$RUNNER_TEMP/source-host-key"
+          ssh-keyscan -T 12 -t ed25519 13.63.216.89 > "$keyfile"
+          fingerprint="$(ssh-keygen -E sha256 -lf "$keyfile" | awk '{print $2}')"
+          test "$fingerprint" = 'SHA256:YoUNEx7Aizhzl99TReL4kGCyUY6KopzrPuPgRmhDC0Y'
+          echo 'Verified source host fingerprint.'
