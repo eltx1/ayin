@@ -114,7 +114,7 @@ export function sshArguments(options, home = homedir()) {
     "ServerAliveCountMax=3",
     "-p",
     "22",
-    "ayin@13.63.216.89",
+    "ayin@51.210.105.79",
     command,
   ];
 }

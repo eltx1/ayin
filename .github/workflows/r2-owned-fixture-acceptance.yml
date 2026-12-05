@@ -40,11 +40,11 @@ jobs:
       FIXTURE_RUN_ID: ${{ inputs.run_id }}
       CONFIRM_PREFIX: ${{ inputs.confirm_prefix }}
       CLEANUP_ACK: ${{ inputs.cleanup_ack }}
-      DEPLOY_HOST: 13.63.216.89
+      DEPLOY_HOST: 51.210.105.79
       DEPLOY_USER: ayin
       SSH_PORT: "22"
       REMOTE_HOME: /home/ayin
-      PINNED_SSH_HOST_FINGERPRINT: SHA256:YoUNEx7Aizhzl99TReL4kGCyUY6KopzrPuPgRmhDC0Y
+      PINNED_SSH_HOST_FINGERPRINT: SHA256:EDd87Hv14U26N1hvE2gNHwmppqwv6afjL9yeGapyDaM
     steps:
       - name: Require exact manually approved one-time scope
         shell: bash

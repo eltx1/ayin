@@ -15,9 +15,9 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 const workflow = readFileSync(resolve(".github/workflows/deploy.yml"), "utf8");
-const host = "13.63.216.89";
+const host = "51.210.105.79";
 const port = "22";
-const pinnedFingerprint = "SHA256:YoUNEx7Aizhzl99TReL4kGCyUY6KopzrPuPgRmhDC0Y";
+const pinnedFingerprint = "SHA256:EDd87Hv14U26N1hvE2gNHwmppqwv6afjL9yeGapyDaM";
 
 // Public test data only: SSH wire-format Ed25519 keys, with no private key.
 const keyBlob = (byte) =>

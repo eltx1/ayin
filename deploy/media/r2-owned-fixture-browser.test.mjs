@@ -176,7 +176,7 @@ test("SSH uses only fixed identity/host, strict pin verification and deployed en
   const args = sshArguments(approval, "/runner");
   assert.ok(args.includes("StrictHostKeyChecking=yes"));
   assert.ok(args.includes("IdentitiesOnly=yes"));
-  assert.ok(args.includes("ayin@13.63.216.89"));
+  assert.ok(args.includes("ayin@51.210.105.79"));
   assert.match(args.at(-1), /test ! -w \/home\/horusapp/);
   assert.match(args.at(-1), /deploy\/run-with-env.cjs \/home\/ayin\/env\/api.env/);
   assert.ok(!args.at(-1).includes("cat "));
@@ -289,7 +289,7 @@ test("workflow remains manual-only, main/deployed-gated, no production bootstrap
   assert.ok(!/^ {2}(push|pull_request|workflow_run):/m.test(text));
   assert.match(text, /github.ref == 'refs\/heads\/main'/);
   assert.match(text, /GITHUB_RUN_ATTEMPT/);
-  assert.match(text, /SHA256:YoUNEx7Aizhzl99TReL4kGCyUY6KopzrPuPgRmhDC0Y/);
+  assert.match(text, /SHA256:EDd87Hv14U26N1hvE2gNHwmppqwv6afjL9yeGapyDaM/);
   assert.match(text, /AYIN_DEPLOY_SSH_KEY/);
   assert.ok(!text.includes("secrets.R2"));
   assert.ok(!text.includes("bootstrap-r2"));
