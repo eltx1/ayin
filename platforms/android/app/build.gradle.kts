@@ -45,7 +45,7 @@ android {
     productFlavors {
         create("mobile") {
             dimension = "surface"
-            applicationIdSuffix = ".mobile"
+            applicationId = "stream.ayin.live"
             buildConfigField("String", "SHELL_PLATFORM", "\"android\"")
             if (!firebaseConfigured) {
                 resValue("string", "google_app_id", "")

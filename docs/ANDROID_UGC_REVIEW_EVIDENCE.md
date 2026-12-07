@@ -50,7 +50,7 @@ Record structure (illustrative only; intentionally fails):
 ```json
 {
   "schemaVersion": 1,
-  "applicationId": "net.ayin.app.mobile",
+  "applicationId": "stream.ayin.live",
   "buildCommit": "<full build commit from workflow provenance>",
   "bundleSha256": "<SHA-256 of candidate AAB>",
   "hostedRevision": "<independently verified live hosted release SHA>",

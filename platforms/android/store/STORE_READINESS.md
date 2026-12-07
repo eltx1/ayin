@@ -6,7 +6,7 @@ Task 77 prepares configuration and listing requirements. No store submission is 
 
 | Flavor | Application ID      | Intended channel                                  |
 | ------ | ------------------- | ------------------------------------------------- |
-| mobile | net.ayin.app.mobile | Google Play Android mobile/tablet                 |
+| mobile | stream.ayin.live | Google Play Android mobile/tablet                 |
 | tv     | net.ayin.app.tv     | Google Play Android TV / Google TV                |
 | fireTv | net.ayin.app.firetv | Amazon Appstore Fire TV Android APK compatibility |
 
@@ -63,7 +63,7 @@ The following are intentionally not invented in Task 77 and must be approved bef
 
 ## Mobile Play App Links
 
-For `net.ayin.app.mobile`, set `ANDROID_APP_LINKS_SHA256_FINGERPRINTS` in the
+For `stream.ayin.live`, set `AYIN_PLAY_APP_LINKS_SHA256_FINGERPRINTS` in the
 hosted web runtime to a JSON array of colon-separated SHA-256 fingerprints obtained under
 App Integrity → Play App Signing in Play Console. The certificate fingerprint
 is public metadata. Do not use an upload key, emulator/debug cert, or a

@@ -39,7 +39,7 @@ class UgcEvidenceTest(unittest.TestCase):
         self.provenance_path = home / "build-metadata.json"
         self.evidence = {
             "schemaVersion": 1,
-            "applicationId": "net.ayin.app.mobile",
+            "applicationId": "stream.ayin.live",
             "buildCommit": BUILD,
             "bundleSha256": self.digest,
             "hostedRevision": HOST,
