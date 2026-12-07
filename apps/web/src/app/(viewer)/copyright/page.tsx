@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { ContactEmailLink } from "@/components/legal/contact-email-link";
 import { LegalNotice, LegalPage, LegalSection } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
@@ -47,10 +48,9 @@ export default function CopyrightPolicyPage() {
           <li>a physical or electronic signature where legally required.</li>
         </ul>
         <p>
-          Send legal copyright notices to{" "}
-          <a href="mailto:mohamed@horusmedia.net">mohamed@horusmedia.net</a>. Signed-in users may
-          also use AYIN&apos;s reporting tools where available. Please provide direct AYIN URLs
-          rather than search terms or screenshots alone.
+          Send legal copyright notices to <ContactEmailLink />. Signed-in users may also use
+          AYIN&apos;s reporting tools where available. Please provide direct AYIN URLs rather than
+          search terms or screenshots alone.
         </p>
       </LegalSection>
 

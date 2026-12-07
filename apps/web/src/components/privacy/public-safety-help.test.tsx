@@ -12,7 +12,7 @@ describe("public deletion and safety resources", () => {
       expect(html).toContain(`dir="${locale === "ar" ? "rtl" : "ltr"}"`);
       expect(html).toContain(`href="${prefix}/account#privacy-data-title"`);
       expect(html).toContain(`href="${prefix}/forgot-password"`);
-      expect(html).toContain("mailto:mohamed@horusmedia.net?subject=AYIN%20account%20deletion");
+      expect(html).toContain("mailto:memoapps2027@gmail.com?subject=AYIN%20account%20deletion");
       expect(html).toContain("14");
       expect(html).toContain("24");
       expect(html).not.toContain("<form");
@@ -33,7 +33,7 @@ describe("public deletion and safety resources", () => {
         "/privacy",
       ])
         expect(html).toContain(`href="${prefix}${path}"`);
-      expect(html).toContain("mailto:mohamed@horusmedia.net?subject=AYIN%20support");
+      expect(html).toContain("mailto:memoapps2027@gmail.com?subject=AYIN%20support");
       expect(html).toContain(locale === "ar" ? "لا يضمن" : "does not guarantee");
     },
   );

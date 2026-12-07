@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { MobileSettings } from "@/components/mobile/mobile-settings";
+import { ContactEmailLink } from "@/components/legal/contact-email-link";
 import { LegalNotice, LegalPage, LegalSection } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
@@ -248,8 +249,7 @@ export default function PrivacyPolicyPage() {
         <p>
           We may update this policy as AYIN changes. Material changes will be reflected by the
           updated date and, where appropriate, additional notice. For privacy or legal questions,
-          contact <a href="mailto:mohamed@horusmedia.net">mohamed@horusmedia.net</a>. Signed-in
-          users may also use AYIN&apos;s support workflow.
+          contact <ContactEmailLink />. Signed-in users may also use AYIN&apos;s support workflow.
         </p>
       </LegalSection>
 

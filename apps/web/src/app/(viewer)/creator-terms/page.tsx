@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { ContactEmailLink } from "@/components/legal/contact-email-link";
 import { LegalNotice, LegalPage, LegalSection } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
@@ -119,7 +120,7 @@ export default function CreatorTermsPage() {
       <LegalSection title="10. Contact and support">
         <p>
           Use AYIN support for creator account or policy questions. Rights and legal questions may
-          also be sent to <a href="mailto:mohamed@horusmedia.net">mohamed@horusmedia.net</a>.
+          also be sent to <ContactEmailLink />.
         </p>
       </LegalSection>
 

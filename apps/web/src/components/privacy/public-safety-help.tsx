@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n/config";
 import { localizePath } from "@/lib/i18n/routing";
+import { ContactEmailLink } from "@/components/legal/contact-email-link";
 import styles from "@/components/legal/legal-page.module.css";
 
 export function PublicSafetyHelp({
@@ -100,9 +101,7 @@ export function PublicSafetyHelp({
                 {copy("Recover account access", "استعادة الوصول للحساب")}
               </Link>
               {" · "}
-              <a href="mailto:mohamed@horusmedia.net?subject=AYIN%20account%20deletion">
-                mohamed@horusmedia.net
-              </a>
+              <ContactEmailLink subject="AYIN account deletion" />
             </p>
           </section>
         </>
@@ -117,9 +116,7 @@ export function PublicSafetyHelp({
               )}
             </p>
             <p>
-              <a href="mailto:mohamed@horusmedia.net?subject=AYIN%20support">
-                mohamed@horusmedia.net
-              </a>
+              <ContactEmailLink subject="AYIN support" />
             </p>
             <p>
               <Link href={href("/studio/support")}>

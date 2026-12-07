@@ -9,7 +9,7 @@ Updated from the 2026-11-14 source candidate. This is a draft for owner review, 
 - Arabic short description: شاهد الفيديوهات والمقاطع القصيرة، تابع القنوات وشارك فيديوهاتك.
 - Privacy policy: https://ayin.stream/privacy
 - Account deletion web resource: https://ayin.stream/account-deletion — public localized instructions, the browser-based account deletion controls, ownership-verified recovery/contact alternative, timing and retained-data explanation. No app installation is required.
-- Support URL: https://ayin.stream/support — public localized support and safety contact. It reuses the existing AYIN legal contact `mohamed@horusmedia.net`; owner must confirm monitoring of that inbox before submission.
+- Support URL: https://ayin.stream/support — public localized support and safety contact. It reuses the AYIN legal contact `memoapps2027@gmail.com`; owner must confirm monitoring of that inbox before submission.
 - Category, content rating, territories, pricing and public rollout percentage require the owner's actual product decisions.
 
 Reviewer notes: AYIN hosts its first-party server-rendered video interface at ayin.stream within the installed mobile app. The binary contains a restricted, versioned native bridge for Google Mobile Ads, consent, Firebase Analytics/Crashlytics and push. Ordinary interface/content updates use the website deployment; new native capabilities require a new binary. Ads and optional telemetry require the documented consent/audience gates. There is no rewarded-currency system, hidden mini-app catalog, or remote native-code installer. The iOS optional native video browser has a separate login from the hosted interface. Explain enabled functionality consistently to reviewers; do not enable undisclosed functions after approval.
