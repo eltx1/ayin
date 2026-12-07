@@ -18,6 +18,12 @@ import {
   serializeJsonLd,
 } from "@/lib/seo";
 
+// Self-hosted UI fonts (served from /_next, no third-party font requests).
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-sans-arabic/400.css";
+import "@fontsource/ibm-plex-sans-arabic/500.css";
+import "@fontsource/ibm-plex-sans-arabic/600.css";
+import "@fontsource/ibm-plex-sans-arabic/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

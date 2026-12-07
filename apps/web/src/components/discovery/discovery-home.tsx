@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/viewer/view-states";
 import { useViewerProduct } from "@/components/viewer/viewer-product-context";
 import { ActionButton, ActionLink } from "@/components/ui/design-system";
 import type { AyinIdentity } from "@/lib/api";
+import { mediaAssetUrl } from "@/lib/channel";
 import { translatePublicDiscovery } from "@/lib/i18n/public-discovery";
 import { discoveryRowTitle, homeSectionAnchor } from "@/lib/home-presentation";
 import { sameViewerIdentity, withViewerReadDeadline } from "@/lib/viewer-bootstrap";
@@ -109,6 +110,22 @@ export function DiscoveryHome({
   const managedHero =
     home?.mode === "MANAGED" && navigationStatus === "ready" && controls?.resolvedHero;
   const stateKey = `${bootstrapRevision}:${identityRevision}:${kidsMode}`;
+  const artworkFor = (featuredHref: string | null): readonly string[] => {
+    const items = visibleRows.flatMap((row) => row.items);
+    if (featuredHref) {
+      const featured = mediaAssetUrl(
+        items.find((item) => item.href === featuredHref && item.artworkObjectKey)?.artworkObjectKey,
+      );
+      if (featured) return [featured];
+    }
+    const wall = new Set<string>();
+    for (const item of items) {
+      const url = mediaAssetUrl(item.artworkObjectKey);
+      if (url) wall.add(url);
+      if (wall.size >= 12) break;
+    }
+    return [...wall];
+  };
   let content: ReactNode;
   if (unavailable) {
     content = (
@@ -156,16 +173,7 @@ export function DiscoveryHome({
   } else {
     content = (
       <div className={styles.rows} data-private-viewer-state key={stateKey}>
-        {showHero ? (
-          <header className={styles.collectionHeader}>
-            <div>
-              <p>AYIN / {copy("home.browse")}</p>
-              <h2>{copy("home.collection")}</h2>
-            </div>
-            <p>{copy("home.collectionDescription")}</p>
-          </header>
-        ) : null}
-        {visibleRows.length > 1 && showHero ? (
+        {visibleRows.length > 3 && showHero ? (
           <nav aria-label={copy("home.sections")} className={styles.sectionLinks}>
             {visibleRows.map((row) => (
               <a data-tv-focusable="true" href={`#${homeSectionAnchor(row.key)}`} key={row.key}>
@@ -208,7 +216,11 @@ export function DiscoveryHome({
             <HomeSpotlight item={spotlight} hasMore={visibleRows.length > 0} />
           </div>
         ) : (
-          <ManagedHero allowEditorial={home?.mode === "MANAGED"} compactFallback />
+          <ManagedHero
+            allowEditorial={home?.mode === "MANAGED"}
+            artworkFor={artworkFor}
+            compactFallback
+          />
         )
       ) : null}
       {afterHero}
@@ -231,7 +243,7 @@ export function DiscoverySkeleton() {
           <span className={styles.skeletonTitle} />
           <div className={styles.skeletonCards}>
             {Array.from({ length: 5 }, (_, cardIndex) => (
-              <MediaCardSkeleton key={`card-${rowIndex}-${cardIndex}`} variant="poster" />
+              <MediaCardSkeleton key={`card-${rowIndex}-${cardIndex}`} variant="landscape" />
             ))}
           </div>
         </div>

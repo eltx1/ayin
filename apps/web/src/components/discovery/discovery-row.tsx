@@ -12,6 +12,7 @@ import {
 } from "@/components/viewer/media-card";
 import { mediaAssetUrl } from "@/lib/channel";
 import { translateKidsDiscoverySource } from "@/lib/i18n/kids";
+import { translatePublicDiscovery } from "@/lib/i18n/public-discovery";
 import { discoveryRowTitle, homeSectionAnchor, localizedMediaTitle } from "@/lib/home-presentation";
 import { withViewerReadDeadline } from "@/lib/viewer-bootstrap";
 import {
@@ -74,7 +75,8 @@ export function DiscoveryRow({
     }
   }
 
-  const variant = row.source === "CREATOR_TV" || automatic ? "landscape" : "poster";
+  // Catalogue artwork is 16:9 video thumbnails; a landscape rail shows it uncropped.
+  const variant: MediaCardVariant = "landscape";
   const rowTitle = discoveryRowTitle(locale, row, kidsMode, automatic);
 
   return (
@@ -93,9 +95,9 @@ export function DiscoveryRow({
               kicker={
                 kidsMode
                   ? translateKidsDiscoverySource(locale, row.source, item.kicker)
-                  : automatic
+                  : automatic || item.type === "VIDEO"
                     ? ""
-                    : item.kicker
+                    : translatePublicDiscovery(locale, `type.${item.type}`)
               }
               variant={variant}
             />
@@ -115,26 +117,20 @@ export function DiscoveryRow({
               <MediaCardSkeleton key={`loading-${row.key}-${index}`} variant={variant} />
             ))
           : null}
-      </ContentRow>
-      {cursor ? (
-        <div className={styles.loadMoreLine}>
+        {cursor && !loading ? (
           <button
-            className={styles.loadMoreButton}
+            className={styles.loadMoreTile}
             data-tv-focus-id={`${scope}-${row.key}-load-more`}
             data-tv-focusable="true"
-            disabled={loading}
             onClick={() => void loadMore()}
             type="button"
           >
-            {loading ? t("common.loading") : t("common.loadMore")}
+            <span aria-hidden="true" className={styles.loadMoreIcon} />
+            <span>{t("common.loadMore")}</span>
           </button>
-          {error ? (
-            <span aria-live="polite" className={styles.errorText} dir="auto" role="status">
-              {error}
-            </span>
-          ) : null}
-        </div>
-      ) : error ? (
+        ) : null}
+      </ContentRow>
+      {error ? (
         <p aria-live="polite" className={styles.errorText} dir="auto" role="status">
           {error}
         </p>
@@ -156,9 +152,11 @@ function DiscoveryCard({
   const progress = item.progress?.positionMs
     ? t("home.resumeAt", { position: formatPosition(item.progress.positionMs) })
     : null;
-  const meta = [item.meta, progress].filter(Boolean).join(" · ");
   const artworkUrl = item.artworkObjectKey ? mediaAssetUrl(item.artworkObjectKey) : null;
-  const runtime = item.meta?.match(/(?:^| · )(\d{1,2}:\d{2}(?::\d{2})?)$/)?.[1];
+  const runtime = item.meta?.match(/(?:^| · )(\d{1,4}:\d{2}(?::\d{2})?)$/)?.[1];
+  // The runtime moves onto the thumbnail badge, so the caption keeps only the source.
+  const source = runtime ? item.meta?.slice(0, -runtime.length).replace(/ · $/, "") : item.meta;
+  const meta = [source, progress].filter(Boolean).join(" · ");
   return (
     <MediaCard
       {...(artworkUrl ? { artworkUrl } : {})}

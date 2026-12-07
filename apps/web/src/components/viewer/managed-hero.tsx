@@ -11,9 +11,12 @@ import { useViewerProduct } from "./viewer-product-context";
 export function ManagedHero({
   compactFallback = false,
   allowEditorial = true,
+  artworkFor,
 }: {
   compactFallback?: boolean;
   allowEditorial?: boolean;
+  /** Resolves backdrop artwork for the featured destination (or the catalogue wall). */
+  artworkFor?: (featuredHref: string | null) => readonly string[];
 }) {
   const { locale, href } = useI18n();
   const { controls, navigationStatus, retryNavigation } = useViewerProduct();
@@ -23,6 +26,7 @@ export function ManagedHero({
 
   return (
     <Hero
+      artwork={artworkFor?.(hero?.href ?? null) ?? []}
       compact={compactFallback && !hero}
       onFocusCapture={revealCoveredFocus}
       description={
@@ -33,7 +37,13 @@ export function ManagedHero({
       eyebrow={hero ? t(`hero.${hero.entityType}.eyebrow`) : t("hero.eyebrow")}
       primaryAction={
         hero
-          ? { href: href(hero.href), label: t(`hero.${hero.entityType}.action`) }
+          ? {
+              href: href(hero.href),
+              label: t(`hero.${hero.entityType}.action`),
+              ...(hero.entityType === "VIDEO" || hero.entityType === "CREATOR_TV"
+                ? { icon: "play" as const }
+                : {}),
+            }
           : { href: "#discovery", label: t("hero.explore") }
       }
       secondaryAction={{ href: href("/search"), label: t("hero.search") }}

@@ -90,6 +90,8 @@ function ViewerChrome({ children }: { children: ReactNode }) {
   const announcement = controls?.announcement;
   const createHref = identity ? "/upload" : "/register";
   const device = controls?.deviceVisibility;
+  // The search page has its own prominent search field; one search box per page.
+  const onSearchPage = isNavigationCurrent(usePathname(), "/search");
 
   return (
     <TvFocusScope className={styles.shell}>
@@ -115,7 +117,7 @@ function ViewerChrome({ children }: { children: ReactNode }) {
           data-tv-visible={device?.tv !== false}
         >
           <ProductLinks items={model.primary} browse={model.browse} surface="desktop" />
-          {model.primary.some((item) => item.key === "search") ? (
+          {model.primary.some((item) => item.key === "search") && !onSearchPage ? (
             <form action={href("/search")} className={styles.headerSearch} role="search">
               <input
                 aria-label={t("nav.search")}
@@ -136,6 +138,7 @@ function ViewerChrome({ children }: { children: ReactNode }) {
           data-private-viewer-identity
           aria-busy={audienceStatus === "loading"}
         >
+          <LocaleSwitcher />
           <Link
             className={styles.joinAction}
             data-tv-focus-id={identity ? "create-upload" : "join-ayin"}

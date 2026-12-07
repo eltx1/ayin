@@ -34,8 +34,8 @@ function contrast(foreground: string, background: string) {
 
 describe("AYIN semantic design tokens", () => {
   it("retains the accepted palette, spacing and safe-area contract", () => {
-    expect(resolve("--background")).toBe("#020208");
-    expect(resolve("--foreground")).toBe("#fcfaff");
+    expect(resolve("--background")).toBe("#08080b");
+    expect(resolve("--foreground")).toBe("#f5f5f7");
     expect(resolve("--brand-violet")).toBe("#5808f8");
     expect(resolve("--space-5")).toBe("1.5rem");
     expect(resolve("--content-max")).toBe("1600px");

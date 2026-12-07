@@ -31,11 +31,11 @@
 
 .rows {
   display: grid;
-  gap: clamp(0.9rem, 2vw, 1.4rem);
+  gap: clamp(0.6rem, 1.4vw, 1.2rem);
 }
 
 .rowBlock {
-  contain-intrinsic-size: auto 28rem;
+  contain-intrinsic-size: auto 19rem;
   content-visibility: auto;
   min-width: 0;
 }
@@ -59,42 +59,73 @@
   font-size: 1.05rem;
 }
 
-.loadMoreLine {
+/* "Load more" lives at the end of the rail, sized like a card thumbnail. */
+.loadMoreTile {
+  align-content: center;
   align-items: center;
-  display: flex;
-  gap: 0.9rem;
-  padding: 0 var(--page-gutter) 0.5rem;
-}
-
-.loadMoreButton {
-  align-items: center;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  color: inherit;
+  align-self: start;
+  aspect-ratio: 16 / 9;
+  background: rgb(255 255 255 / 5%);
+  border: 1px dashed rgb(255 255 255 / 16%);
+  border-radius: 12px;
+  color: var(--muted-strong);
   cursor: pointer;
-  display: inline-flex;
-  font-weight: 760;
-  justify-content: center;
-  min-height: var(--control-height);
-  padding: 0.65rem 1rem;
+  display: grid;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  gap: 0.55rem;
+  justify-items: center;
+  padding: 1rem;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
-.loadMoreButton:hover,
-.loadMoreButton:focus-visible {
-  background: var(--surface-hover);
-  border-color: var(--border-brand);
-  box-shadow: 0 10px 28px rgb(88 8 248 / 12%);
+.loadMoreTile:hover,
+.loadMoreTile:focus-visible {
+  background: rgb(255 255 255 / 10%);
+  color: var(--foreground);
 }
 
-.loadMoreButton:disabled {
-  cursor: progress;
-  opacity: 0.65;
+.loadMoreTile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.loadMoreIcon {
+  background: rgb(255 255 255 / 10%);
+  border-radius: 999px;
+  display: grid;
+  height: 2.5rem;
+  place-items: center;
+  position: relative;
+  width: 2.5rem;
+}
+
+.loadMoreIcon::before,
+.loadMoreIcon::after {
+  background: currentcolor;
+  border-radius: 2px;
+  content: "";
+  height: 2px;
+  position: absolute;
+  width: 0.9rem;
+}
+
+.loadMoreIcon::after {
+  height: 0.9rem;
+  width: 2px;
+}
+
+.errorText {
+  padding-inline: var(--shell-gutter);
 }
 
 .errorText {
   color: #ffc4cd;
   font-size: 0.9rem;
+  margin: 0;
 }
 
 .skeletonRows {
@@ -106,12 +137,13 @@
 .skeletonRow {
   display: grid;
   gap: 1rem;
-  padding-inline: var(--page-gutter);
+  overflow: hidden;
+  padding-inline: var(--shell-gutter);
 }
 
 .skeletonTitle {
   animation: discovery-pulse 1.5s ease-in-out infinite;
-  background: linear-gradient(90deg, #0d0a17, #1b142d, #0d0a17);
+  background: linear-gradient(90deg, #141418, #212128, #141418);
   background-size: 220% 100%;
   border-radius: 999px;
   height: 1.35rem;
@@ -119,9 +151,17 @@
 }
 
 .skeletonCards {
-  display: flex;
-  gap: 1rem;
+  display: grid;
+  gap: clamp(0.7rem, 1.1vw, 1rem);
+  grid-auto-columns: clamp(15rem, 22vw, 22rem);
+  grid-auto-flow: column;
   overflow: hidden;
+}
+
+@media (max-width: 700px) {
+  .skeletonCards {
+    grid-auto-columns: min(72vw, 20rem);
+  }
 }
 
 .authState {
@@ -169,15 +209,6 @@
   .header {
     padding-top: 1.8rem;
   }
-
-  .loadMoreLine {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .loadMoreButton {
-    width: 100%;
-  }
 }
 
 .libraryState {
@@ -190,40 +221,16 @@
 }
 
 .homeDiscovery {
-  padding-block: 2.25rem 1.5rem;
+  padding-block: 0.25rem 1.5rem;
+  position: relative;
   scroll-margin-block-start: calc(var(--ayin-shell-top) + 1rem);
-}
-
-.collectionHeader {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  padding-inline: var(--shell-gutter);
-}
-.collectionHeader h2 {
-  margin: 0.3rem 0 0;
-  font-size: clamp(1.4rem, 2.2vw, 1.9rem);
-  letter-spacing: -0.025em;
-  line-height: 1.3;
-}
-.collectionHeader p {
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.6;
-  margin: 0;
-}
-.collectionHeader > div > p {
-  color: var(--text-accent);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  z-index: 2;
 }
 
 .homeState {
   padding: 1rem var(--shell-gutter);
 }
+
 .homeState > section {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -232,80 +239,71 @@
   padding-block: clamp(2rem, 5vw, 4rem);
 }
 
+/* Quick jump chips (only rendered for long home pages). */
 .sectionLinks {
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
-  padding: 0 var(--shell-gutter) 0.75rem;
-  scrollbar-width: thin;
+  padding: 0.25rem var(--shell-gutter) 0.5rem;
+  scrollbar-width: none;
+}
+
+.sectionLinks::-webkit-scrollbar {
+  display: none;
 }
 
 .sectionLinks a {
   align-items: center;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  color: var(--text-secondary);
+  background: rgb(255 255 255 / 8%);
+  border-radius: 999px;
+  color: var(--muted-strong);
   display: inline-flex;
   flex: 0 0 auto;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 600;
-  min-height: var(--control-height);
-  padding: 0.55rem 1rem;
+  min-height: 36px;
+  padding: 0.4rem 0.95rem;
   scroll-margin-block: 6rem;
   text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.sectionLinks a:hover {
-  background: var(--surface-selected);
-  border-color: rgb(196 145 255 / 32%);
+.sectionLinks a:hover,
+.sectionLinks a:focus-visible {
+  background: rgb(255 255 255 / 16%);
   color: var(--foreground);
 }
 
 .exploreMore {
   align-items: center;
-  background: var(--surface);
+  background:
+    radial-gradient(circle at 90% 10%, rgb(139 24 248 / 22%), transparent 45%), var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
   justify-content: space-between;
-  margin: 1rem var(--shell-gutter) 0;
+  margin: 1.25rem var(--shell-gutter) 0;
   padding: clamp(1.25rem, 2.5vw, 2rem);
 }
 
 .exploreMore h2 {
-  font-size: clamp(1.25rem, 2vw, 1.7rem);
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
   margin: 0;
 }
 
 .exploreMore p {
   color: var(--text-secondary);
   line-height: 1.6;
-  margin: 0.4rem 0 0;
+  margin: 0.35rem 0 0;
 }
 
-:global([dir="rtl"]) .collectionHeader h2,
-:global([dir="rtl"]) .collectionHeader > div > p {
-  letter-spacing: normal;
-}
 @media (max-width: 720px) {
-  .homeDiscovery {
-    padding-block-start: 1.5rem;
-  }
-  .collectionHeader {
-    gap: 0.45rem;
-  }
-  .collectionHeader > p {
-    font-size: 0.84rem;
-  }
-  .sectionLinks {
-    padding-block-end: 0.5rem;
-  }
   .exploreMore {
     align-items: stretch;
   }
+
   .exploreMore > a {
     inline-size: 100%;
   }

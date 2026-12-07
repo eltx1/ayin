@@ -17,6 +17,35 @@ const automaticTitles: Record<string, PublicDiscoveryTranslationKey> = {
   "auto-take-your-time": "home.takeYourTime",
 };
 
+/**
+ * Seeded English titles for admin-managed sources. When an admin keeps the
+ * default title the row follows the viewer's language; a custom title an admin
+ * typed is always shown exactly as written.
+ */
+const defaultSourceTitles: Record<string, string> = {
+  CONTINUE_WATCHING: "continue watching",
+  TRENDING_WORLDWIDE: "trending worldwide",
+  POPULAR_NOW: "popular now",
+  NEW_ON_AYIN: "new on ayin",
+  BECAUSE_YOU_WATCHED: "because you watched",
+  POPULAR_REGION: "popular near you",
+  MOVIES: "movies",
+  SERIES: "series",
+  CREATOR_TV: "creator tv",
+  CREATORS_YOU_FOLLOW: "creators you follow",
+  RECENTLY_ADDED: "recently added",
+  EDITOR_PICKS: "editor picks",
+};
+
+function defaultSourceTitleKey(row: DiscoveryRowData): PublicDiscoveryTranslationKey | null {
+  const source = row.source;
+  if (!source || !Object.hasOwn(defaultSourceTitles, source)) return null;
+  const normalized = row.title.trim().toLowerCase().replaceAll(/[’']/g, "").replaceAll(/\s+/g, " ");
+  return normalized === defaultSourceTitles[source]
+    ? (`row.${source}` as PublicDiscoveryTranslationKey)
+    : null;
+}
+
 export function discoveryRowTitle(
   locale: Locale,
   row: DiscoveryRowData,
@@ -24,7 +53,7 @@ export function discoveryRowTitle(
   automatic = false,
 ): string {
   if (kidsMode) return translateKidsDiscoverySource(locale, row.source, row.title);
-  const key = automatic ? automaticTitles[row.key] : undefined;
+  const key = automatic ? automaticTitles[row.key] : defaultSourceTitleKey(row);
   return key ? translatePublicDiscovery(locale, key) : row.title;
 }
 

@@ -1,30 +1,30 @@
 .card {
+  border-radius: var(--radius-md);
   color: var(--foreground);
   display: block;
   min-width: 0;
+  outline: none;
   text-decoration: none;
-  transform-origin: center;
-  border-radius: 14px;
 }
 
 .art {
   background:
-    radial-gradient(circle at 68% 26%, rgb(139 24 248 / 42%), transparent 18%),
-    linear-gradient(145deg, #171126, #090711 68%);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+    radial-gradient(circle at 68% 26%, rgb(139 24 248 / 34%), transparent 22%),
+    linear-gradient(145deg, #17121f, #0b0a10 70%);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
   isolation: isolate;
   overflow: hidden;
   position: relative;
   transition:
-    border-color var(--duration-base) var(--ease-standard),
-    box-shadow var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-standard),
     transform var(--duration-base) var(--ease-out);
 }
 
 .art::after {
-  background: linear-gradient(180deg, transparent 48%, rgb(2 2 8 / 42%) 100%);
+  background: linear-gradient(180deg, transparent 62%, rgb(0 0 0 / 38%) 100%);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
   content: "";
   inset: 0;
   pointer-events: none;
@@ -35,7 +35,7 @@
 .artwork {
   background: var(--surface);
   object-fit: cover;
-  transition: transform 420ms var(--ease-out);
+  transition: transform 520ms var(--ease-out);
 }
 
 .poster .art {
@@ -43,7 +43,7 @@
 }
 
 .landscape {
-  width: min(78vw, 23rem);
+  width: 100%;
 }
 
 .landscape .art {
@@ -75,18 +75,24 @@
 }
 
 .signal {
-  border: 1px solid rgb(230 124 255 / 25%);
+  border: 1px solid rgb(230 124 255 / 22%);
   border-radius: 50%;
   height: 46%;
-  inset-inline-start: 27%;
+  left: 50%;
   position: absolute;
-  inset-block-start: 27%;
+  top: 27%;
+  translate: -50% 0;
+  aspect-ratio: 1;
+}
+
+.poster .signal {
+  height: auto;
   width: 46%;
 }
 
 .signal::before,
 .signal::after {
-  border: 1px solid rgb(255 255 255 / 11%);
+  border: 1px solid rgb(255 255 255 / 10%);
   border-radius: 50%;
   content: "";
   inset: 16%;
@@ -101,78 +107,97 @@
 }
 
 .badge {
-  background: rgb(0 0 0 / 85%);
-  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(6px);
+  background: rgb(0 0 0 / 78%);
   border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  inset-inline-end: 0.5rem;
-  letter-spacing: 0.02em;
+  color: #fff;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  inset-block-end: 0.45rem;
+  inset-inline-end: 0.45rem;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
   padding: 0.2rem 0.4rem;
   position: absolute;
-  inset-block-end: 0.5rem;
   z-index: 2;
 }
 
 .copy {
   display: grid;
+  gap: 0.2rem;
   grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
-  gap: 0.26rem;
-  padding: 0.7rem 0.15rem 0;
+  padding: 0.65rem 0.1rem 0;
 }
 
 .copy strong {
-  font-size: 0.94rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  display: -webkit-box;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+  min-block-size: 2.8em;
+  overflow: hidden;
   overflow-wrap: anywhere;
-  min-block-size: 3em;
+  text-overflow: ellipsis;
+}
+
+:global(html[lang="ar"]) .copy strong {
+  line-height: 1.55;
+  min-block-size: 3.1em;
 }
 
 .kicker,
 .meta {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
   color: var(--muted);
-  font-size: 0.79rem;
-  line-height: 1.5;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kicker {
-  color: var(--text-secondary);
-  font-weight: 600;
+  color: #d8b4fe;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+/* Title first, then the content type and source line (YouTube-style caption). */
+.copy strong {
+  order: -1;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover .art {
-    border-color: rgb(220 25 232 / 27%);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 14%),
+      0 14px 34px rgb(0 0 0 / 45%);
+    transform: translateY(-3px);
   }
 
   .card:hover .artwork {
-    transform: scale(1.025);
-  }
-
-  .card:hover .copy strong {
-    color: #fff;
+    transform: scale(1.05);
   }
 }
+
 :global([dir="rtl"]) .copy strong {
   letter-spacing: normal;
 }
 
 .card:focus-visible .art {
-  border-color: var(--focus-ring);
   box-shadow:
-    0 0 0 1px var(--focus-ring),
-    var(--brand-glow);
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--focus-ring);
+}
+
+.card:active .art {
+  transform: scale(0.98);
 }
 
 .skeleton {
@@ -183,7 +208,7 @@
 .skeletonLine,
 .skeletonLineShort {
   animation: ayin-skeleton 1.4s ease-in-out infinite;
-  background: linear-gradient(90deg, #0d0a17, #1b142d, #0d0a17);
+  background: linear-gradient(90deg, #141418, #212128, #141418);
   background-size: 200% 100%;
 }
 
@@ -210,12 +235,12 @@
 }
 
 @media (max-width: 560px) {
-  .landscape {
-    width: min(82vw, 21rem);
+  .art {
+    border-radius: 10px;
   }
 
-  .art {
-    border-radius: var(--radius-sm);
+  .copy strong {
+    font-size: 0.92rem;
   }
 }
 
@@ -226,7 +251,8 @@
   }
 
   .card:hover .art,
-  .card:hover .artwork {
+  .card:hover .artwork,
+  .card:active .art {
     transform: none;
   }
 

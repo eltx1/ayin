@@ -3,6 +3,31 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.control > button {
+  align-items: center;
+  background: rgb(255 255 255 / 10%);
+  border: 0;
+  border-radius: 999px;
+  color: var(--foreground);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0.5rem 1rem;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.control > button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+.control > button[aria-expanded="true"] {
+  background: rgb(255 255 255 / 22%);
+}
+.control > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .panel {
   display: grid;
   flex: 1 0 100%;
@@ -12,7 +37,8 @@
   padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-soft);
 }
 .panel form,
 .panel label {

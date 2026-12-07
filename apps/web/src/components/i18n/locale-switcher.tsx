@@ -27,8 +27,9 @@ export function LocaleSwitcher({ placement = "page" }: { placement?: "page" | "m
         data-tv-focusable="true"
         data-tv-focus-id={`locale-${placement}-en`}
         hrefLang="en"
+        aria-label={placement === "page" ? t("shell.english") : undefined}
       >
-        {t("shell.english")}
+        {placement === "page" ? "EN" : t("shell.english")}
       </a>
       <a
         aria-current={locale === "ar" ? "page" : undefined}
@@ -37,8 +38,9 @@ export function LocaleSwitcher({ placement = "page" }: { placement?: "page" | "m
         data-tv-focusable="true"
         data-tv-focus-id={`locale-${placement}-ar`}
         hrefLang="ar"
+        aria-label={placement === "page" ? t("shell.arabic") : undefined}
       >
-        {t("shell.arabic")}
+        {placement === "page" ? "ع" : t("shell.arabic")}
       </a>
     </nav>
   );

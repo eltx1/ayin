@@ -18,15 +18,15 @@
 }
 
 .searchControls input {
-  background: var(--surface-raised);
-  border: 1px solid var(--action-outline);
-  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
   color: var(--text-primary);
   font: inherit;
   min-height: var(--control-height-lg);
   min-width: 0;
   outline: none;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1.25rem;
   transition:
     background var(--duration-fast) ease,
     border-color var(--duration-fast) ease,
@@ -34,29 +34,29 @@
 }
 
 .searchControls input:hover {
-  background: rgb(255 255 255 / 4%);
+  background: rgb(255 255 255 / 10%);
 }
 
 .searchControls input:focus {
-  border-color: rgb(220 25 232 / 52%);
-  box-shadow: 0 0 0 4px rgb(139 24 248 / 10%);
+  background: rgb(255 255 255 / 10%);
+  border-color: rgb(192 132 252 / 70%);
+  box-shadow: 0 0 0 4px rgb(139 24 248 / 16%);
 }
 
 .searchControls button {
-  background: var(--action-fill);
-  border: 1px solid rgb(255 255 255 / 15%);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 12px 28px rgb(88 8 248 / 20%);
-  color: white;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  color: #0a0a0d;
   cursor: pointer;
-  font-weight: 820;
+  font: inherit;
+  font-weight: 700;
   min-height: var(--control-height-lg);
-  padding: 0 1.25rem;
+  padding: 0 1.5rem;
 }
 
 .searchControls button:hover {
-  box-shadow: 0 16px 36px rgb(139 24 248 / 26%);
-  transform: translateY(-1px);
+  background: rgb(255 255 255 / 86%);
 }
 
 .searchControls :focus-visible,

@@ -208,9 +208,14 @@ export default async function PublicChannelPage({
         <div className={styles.content}>
           {activeTab === "home" ? (
             <>
-              {!kidsMode ? <CreatorTvSection data={data} locale={locale} /> : null}
+              {/* The home tab only shows sections that have something to watch. */}
+              {!kidsMode && data.creatorTv ? (
+                <CreatorTvSection data={data} locale={locale} />
+              ) : null}
               <VideoSection data={data} limit={8} locale={locale} kidsMode={kidsMode} />
-              <PlaylistSection data={data} limit={4} locale={locale} kidsMode={kidsMode} />
+              {data.playlists.length > 0 ? (
+                <PlaylistSection data={data} limit={4} locale={locale} kidsMode={kidsMode} />
+              ) : null}
             </>
           ) : null}
           {activeTab === "videos" ? (
