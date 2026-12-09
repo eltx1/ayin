@@ -1236,3 +1236,48 @@
     transition: none;
   }
 }
+
+/* Visible category choice: categories power home rows and category pages. */
+.categoryPicker {
+  border: 0;
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.categoryPicker legend {
+  margin-bottom: 0.55rem;
+  padding: 0;
+}
+
+.categoryChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.categoryChips button {
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+}
+
+.categoryChips button:hover {
+  background: rgb(255 255 255 / 12%);
+  color: var(--foreground);
+}
+
+.categoryChips button[aria-pressed="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: #0a0a0d;
+}

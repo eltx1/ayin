@@ -8,6 +8,8 @@ import { kidsSafeHref } from "../kids/kids-policy.js";
 import { PlatformSettingsService } from "../platform-config/platform-settings.service.js";
 import { SeriesCatalogService } from "../series-catalog/series-catalog.service.js";
 import { VideoPolicyService } from "../video-policy/video-policy.service.js";
+import { Prisma } from "@ayin/db";
+import { publicPlayableVideoSql } from "../video-policy/video-policy-query.js";
 import { selectWatchRecommendations } from "./watch-recommendations.js";
 
 const playableStates = ["VALIDATED"] as const;
@@ -138,7 +140,7 @@ export class WatchService {
       }),
       this.database.client.videoCreatorMetadata.findUnique({
         where: { videoId: video.id },
-        select: { chapters: true },
+        select: { chapters: true, category: true, tags: true },
       }),
     ]);
     const captionAssets = new Map(
@@ -165,7 +167,25 @@ export class WatchService {
     const playbackDurationMs = video.durationMs ?? source.durationMs;
     const chapters = playableChapters(creatorMetadata?.chapters, playbackDurationMs);
 
-    const related = await this.database.client.video.findMany({
+    const relatedSelect = {
+      id: true,
+      slug: true,
+      title: true,
+      durationMs: true,
+      contentType: true,
+      channel: { select: { id: true, name: true, handle: true } },
+      mediaAssets: {
+        where: {
+          kind: "THUMBNAIL" as const,
+          status: { in: ["UPLOADED" as const, "VALIDATED" as const] },
+          removedAt: null,
+        },
+        orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
+        take: 1,
+        select: { r2ObjectKey: true },
+      },
+    };
+    const latest = await this.database.client.video.findMany({
       where: {
         id: { not: video.id },
         status: "PUBLISHED",
@@ -183,21 +203,57 @@ export class WatchService {
       },
       orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
       take: 48,
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        durationMs: true,
-        contentType: true,
-        channel: { select: { id: true, name: true, handle: true } },
-        mediaAssets: {
-          where: { kind: "THUMBNAIL", status: { in: ["UPLOADED", "VALIDATED"] }, removedAt: null },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: 1,
-          select: { r2ObjectKey: true },
-        },
-      },
+      select: relatedSelect,
     });
+
+    // Relevance pools: the same category, the same creator and what viewers
+    // are watching this week. Each branch is bounded, so the cost stays flat
+    // as the catalogue grows; the latest pool above keeps fresh fallbacks.
+    const category =
+      creatorMetadata?.category && creatorMetadata.category !== "OTHER"
+        ? creatorMetadata.category
+        : null;
+    const pools = await this.database.client.$queryRaw<Array<{ id: string; pool: string }>>(
+      Prisma.sql`
+        (SELECT v.id, 'category' AS pool FROM "VideoCreatorMetadata" md
+          JOIN "Video" v ON v.id = md."videoId"
+          WHERE ${category ? Prisma.sql`md.category = ${category}::"VideoCategory"` : Prisma.sql`FALSE`}
+            AND v.id <> ${video.id}::uuid AND ${publicPlayableVideoSql()}
+          ORDER BY v."publishedAt" DESC NULLS LAST LIMIT 48)
+        UNION ALL
+        (SELECT v.id, 'channel' AS pool FROM "Video" v
+          WHERE v."channelId" = ${video.channel.id}::uuid AND v.id <> ${video.id}::uuid
+            AND ${publicPlayableVideoSql()}
+          ORDER BY v."publishedAt" DESC NULLS LAST LIMIT 24)
+        UNION ALL
+        (SELECT h."videoId" AS id, 'popular' AS pool FROM "WatchHistory" h
+          JOIN "Video" v ON v.id = h."videoId"
+          WHERE h."lastWatchedAt" >= ${new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)}
+            AND v.id <> ${video.id}::uuid AND ${publicPlayableVideoSql()}
+          GROUP BY h."videoId" ORDER BY SUM(h."viewCount") DESC LIMIT 24)
+      `,
+    );
+    const known = new Set(latest.map((item) => item.id));
+    const missing = [...new Set(pools.map((entry) => entry.id))].filter((id) => !known.has(id));
+    const extra = missing.length
+      ? await this.database.client.video.findMany({
+          where: {
+            id: { in: missing },
+            status: "PUBLISHED",
+            visibility: "PUBLIC",
+            removedAt: null,
+            channel: { status: "ACTIVE", removedAt: null },
+          },
+          select: relatedSelect,
+        })
+      : [];
+    const related = [...latest, ...extra];
+    const sameCategory = new Set(
+      pools.filter((entry) => entry.pool === "category").map((entry) => entry.id),
+    );
+    const popular = new Set(
+      pools.filter((entry) => entry.pool === "popular").map((entry) => entry.id),
+    );
 
     const allowedRelatedIds = await this.videoPolicy.filterAvailableVideoIds(
       related.map((item) => item.id),
@@ -257,6 +313,8 @@ export class WatchService {
         adaptiveSource,
         captions,
         chapters,
+        category: creatorMetadata?.category ?? null,
+        tags: creatorMetadata?.tags ?? [],
       },
       detail: {
         contentType: seriesContext ? ("SERIES_EPISODE" as const) : video.contentType,
@@ -275,9 +333,15 @@ export class WatchService {
         },
         related: eligible
           .filter((item) => item.channel.id === video.channel.id)
-          .slice(0, 8)
+          .slice(0, 12)
           .map(toCard),
-        recommendations: selectWatchRecommendations(eligible, video).map(toCard),
+        recommendations: selectWatchRecommendations(eligible, video, {
+          limit: 24,
+          affinity: (item) =>
+            (sameCategory.has(item.id) ? 3 : 0) +
+            (popular.has(item.id) ? 1 : 0) +
+            (item.channel.id === video.channel.id ? 1 : 0),
+        }).map(toCard),
       },
       playerPolicy: await this.getPlayerPolicy(),
     };

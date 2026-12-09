@@ -22,6 +22,36 @@ import {
   resolveHomeMode,
   type HomeResponse,
 } from "./home-composition.js";
+import type { VIDEO_CATEGORIES } from "../creator/video-metadata.validation.js";
+
+/** Browsing order: broad, high-demand topics first. "Other" is never a destination. */
+export const BROWSE_CATEGORIES = [
+  "ENTERTAINMENT",
+  "MUSIC",
+  "SPORTS",
+  "GAMING",
+  "COMEDY",
+  "FILM_ANIMATION",
+  "NEWS",
+  "PODCASTS",
+  "EDUCATION",
+  "TECHNOLOGY",
+  "SCIENCE",
+  "FOOD",
+  "TRAVEL",
+  "LIFESTYLE",
+  "HEALTH_FITNESS",
+  "BEAUTY_FASHION",
+  "KIDS_FAMILY",
+  "AUTOS",
+  "BUSINESS",
+  "HOWTO_DIY",
+  "ANIMALS",
+  "ARTS_CULTURE",
+] as const satisfies ReadonlyArray<(typeof VIDEO_CATEGORIES)[number]>;
+export type BrowseCategory = (typeof BROWSE_CATEGORIES)[number];
+export type CategorySort = "popular" | "latest";
+const categoryPopularityWindowDays = 30;
 
 const playableAssetStates = ["VALIDATED"] as const;
 const completedThumbnailAssetStates = ["UPLOADED", "VALIDATED"] as const;
@@ -797,6 +827,130 @@ export class DiscoveryService {
       `Because you watched ${recent.video.title}`,
       undefined,
       Prisma.sql`v."channelId" = ${recent.video.channelId}::uuid AND v.id <> ${recent.videoId}::uuid`,
+    );
+  }
+
+  /**
+   * Lists only categories that currently hold at least one eligible video for
+   * this viewer. One indexed LATERAL probe per category keeps this bounded no
+   * matter how large the catalogue grows; no counts are computed.
+   */
+  async getCategories(context: DiscoveryContext = {}) {
+    const normalized = await this.normalizeContext(context);
+    const keys = Prisma.join(BROWSE_CATEGORIES.map((key) => Prisma.sql`${key}`));
+    const covers = await this.database.client.$queryRaw<
+      Array<{ category: string; id: string }>
+    >(Prisma.sql`
+      SELECT c.category::text AS category, x.id
+      FROM unnest(ARRAY[${keys}]::"VideoCategory"[]) AS c(category)
+      CROSS JOIN LATERAL (
+        -- Prefer artwork among a bounded window of the newest videos.
+        SELECT recent.id FROM (
+          SELECT v.id, v."publishedAt" FROM "VideoCreatorMetadata" md
+          JOIN "Video" v ON v.id = md."videoId"
+          WHERE md.category = c.category AND ${eligibleVideoSql(normalized)}
+          ORDER BY v."publishedAt" DESC NULLS LAST, v.id DESC
+          LIMIT 24
+        ) recent
+        ORDER BY EXISTS (
+          SELECT 1 FROM "MediaAsset" t WHERE t."videoId" = recent.id AND t.kind = 'THUMBNAIL'
+            AND t.status IN ('UPLOADED', 'VALIDATED') AND t."removedAt" IS NULL
+        ) DESC, recent."publishedAt" DESC NULLS LAST, recent.id DESC
+        LIMIT 1
+      ) x
+    `);
+    if (!covers.length) return { categories: [] };
+    const allowed = await this.videoPolicy.filterAvailableVideoIds(
+      covers.map((cover) => cover.id),
+      { countryCode: normalized.availabilityCountryCode, isKidsProfile: normalized.isKidsProfile },
+    );
+    const visible = covers.filter((cover) => allowed.has(cover.id));
+    const videos = await this.database.client.video.findMany({
+      where: { AND: [publicVideoWhere, { id: { in: visible.map((cover) => cover.id) } }] },
+      select: videoCardSelect,
+    });
+    const byId = new Map(videos.map((video) => [video.id, video]));
+    const byCategory = new Map(visible.map((cover) => [cover.category, cover.id]));
+    return {
+      categories: BROWSE_CATEGORIES.flatMap((key) => {
+        const id = byCategory.get(key);
+        const video = id ? byId.get(id) : undefined;
+        return video ? [{ key, artworkObjectKey: video.mediaAssets[0]?.r2ObjectKey ?? null }] : [];
+      }),
+    };
+  }
+
+  async getCategoryPage(
+    category: BrowseCategory,
+    sort: CategorySort,
+    context: DiscoveryContext = {},
+    cursor?: string,
+    requestedLimit?: number,
+  ) {
+    const normalized = await this.normalizeContext(context);
+    const offset = decodeCursor(cursor);
+    const limit = Math.min(Math.max(requestedLimit ?? maxPageSize, 1), maxPageSize);
+    const kicker = "Category";
+    const page =
+      sort === "latest"
+        ? await this.loadRecentVideos(
+            normalized,
+            offset,
+            limit,
+            undefined,
+            kicker,
+            undefined,
+            Prisma.sql`EXISTS (SELECT 1 FROM "VideoCreatorMetadata" md WHERE md."videoId" = v.id AND md.category = ${category}::"VideoCategory")`,
+          )
+        : await this.loadPopularCategoryVideos(category, normalized, offset, limit, kicker);
+    return {
+      category,
+      sort,
+      ...(await this.enforcePage(
+        page.items.length ? page : emptyPage("No videos have been published in this category yet."),
+        normalized,
+      )),
+    };
+  }
+
+  private async loadPopularCategoryVideos(
+    category: BrowseCategory,
+    context: DiscoveryContext,
+    offset: number,
+    limit: number,
+    kicker: string,
+  ): Promise<DiscoveryPage> {
+    // Recent real views rank first; unseen videos still fill the feed by
+    // recency so a young category is never empty.
+    const since = daysAgo(categoryPopularityWindowDays);
+    const ranked = await this.database.client.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      WITH views AS (
+        SELECT h."videoId", SUM(h."viewCount") AS total
+        FROM "WatchHistory" h
+        JOIN "VideoCreatorMetadata" hm ON hm."videoId" = h."videoId"
+        WHERE h."lastWatchedAt" >= ${since} AND hm.category = ${category}::"VideoCategory"
+        GROUP BY h."videoId"
+      )
+      SELECT v.id FROM "VideoCreatorMetadata" md
+      JOIN "Video" v ON v.id = md."videoId"
+      LEFT JOIN views ON views."videoId" = v.id
+      WHERE md.category = ${category}::"VideoCategory" AND ${eligibleVideoSql(context)}
+      ORDER BY COALESCE(views.total, 0) DESC, v."publishedAt" DESC NULLS LAST, v.id DESC
+      LIMIT ${limit + 1} OFFSET ${offset}
+    `);
+    if (!ranked.length) return emptyPage("No videos have been published in this category yet.");
+    const videos = await this.database.client.video.findMany({
+      where: { AND: [publicVideoWhere, { id: { in: ranked.map((entry) => entry.id) } }] },
+      select: videoCardSelect,
+    });
+    const byId = new Map(videos.map((video) => [video.id, video]));
+    return paged(
+      ranked.flatMap(({ id }) => {
+        const video = byId.get(id);
+        return video ? [toVideoItem(video, kicker)] : [];
+      }),
+      offset,
+      limit,
     );
   }
 

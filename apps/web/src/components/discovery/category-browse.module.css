@@ -1,0 +1,244 @@
+/* Topic chips: one scrolling line, YouTube-style, with a reserved height. */
+.chipBar {
+  margin-inline: auto;
+  max-width: var(--content-max);
+  min-height: 3.25rem;
+  padding: 0.6rem 0 0.3rem;
+  position: relative;
+  width: 100%;
+}
+
+.chips {
+  display: flex;
+  gap: 0.55rem;
+  mask-image: linear-gradient(
+    to var(--chip-fade-end, right),
+    #000 0,
+    #000 calc(100% - 2.5rem),
+    transparent
+  );
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 0.15rem var(--shell-gutter);
+  scroll-padding-inline: var(--shell-gutter);
+  scrollbar-width: none;
+}
+
+:global([dir="rtl"]) .chips {
+  --chip-fade-end: left;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  align-items: center;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 6%);
+  border-radius: 10px;
+  color: var(--foreground);
+  display: inline-flex;
+  flex: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  height: 2.3rem;
+  padding: 0 0.95rem;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+  white-space: nowrap;
+}
+
+.chip:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.chip[aria-current="page"] {
+  background: #f5f5f7;
+  border-color: #f5f5f7;
+  color: #0b0b0f;
+}
+
+.chipSkeleton {
+  animation: pulse 1.4s ease-in-out infinite;
+  background: rgb(255 255 255 / 7%);
+  border-radius: 10px;
+  flex: none;
+  height: 2.3rem;
+  width: 5.5rem;
+}
+
+/* Category tiles */
+.tilesSection {
+  padding-block: clamp(0.5rem, 1.2vw, 0.9rem);
+}
+
+.tilesHeading {
+  margin-bottom: 0.75rem;
+  padding: 0 var(--shell-gutter);
+}
+
+.tilesHeading h2 {
+  font-size: clamp(1.12rem, 1.45vw, 1.38rem);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.tilesHeading p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0;
+}
+
+.tileRail {
+  display: grid;
+  gap: clamp(0.65rem, 1vw, 0.9rem);
+  grid-auto-columns: clamp(9.5rem, 17vw, 13rem);
+  grid-auto-flow: column;
+  overflow-x: auto;
+  padding: 0.2rem var(--shell-gutter) 0.6rem;
+  scroll-padding-inline: var(--shell-gutter);
+  scroll-snap-type: inline proximity;
+  scrollbar-width: none;
+}
+
+.tileRail::-webkit-scrollbar {
+  display: none;
+}
+
+.tileGrid {
+  display: grid;
+  gap: clamp(0.65rem, 1vw, 0.9rem);
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 40vw), 1fr));
+  padding: 0.2rem var(--shell-gutter) 0.6rem;
+}
+
+.tile {
+  aspect-ratio: 16 / 10;
+  background: linear-gradient(135deg, var(--category-from), var(--category-to));
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+  color: #fff;
+  display: flex;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  scroll-snap-align: start;
+  text-decoration: none;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.tile::after {
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--category-to) 92%, #000) 0%,
+    color-mix(in srgb, var(--category-from) 40%, transparent) 70%
+  );
+  content: "";
+  inset: 0;
+  position: absolute;
+  z-index: 1;
+}
+
+.tile img {
+  filter: saturate(1.1);
+  mix-blend-mode: luminosity;
+  object-fit: cover;
+  opacity: 0.5;
+  transition: transform var(--duration-slow, 400ms) var(--ease-standard);
+}
+
+.tileLabel {
+  align-self: end;
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  font-weight: 750;
+  line-height: 1.25;
+  padding: 0.85rem 0.95rem;
+  position: relative;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 45%);
+  z-index: 2;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 22%),
+      0 14px 34px rgb(0 0 0 / 45%);
+    transform: translateY(-3px);
+  }
+
+  .tile:hover .tile img {
+    transform: scale(1.06);
+  }
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* Lazy category rails */
+.rowBlock {
+  contain-intrinsic-size: auto 19rem;
+  content-visibility: auto;
+  min-width: 0;
+}
+
+.sentinel {
+  height: 1px;
+}
+
+.rowSkeleton {
+  display: grid;
+  gap: 0.75rem;
+  min-height: 15rem;
+  overflow: hidden;
+  padding: clamp(0.5rem, 1.2vw, 0.9rem) var(--shell-gutter);
+}
+
+.rowSkeletonTitle {
+  animation: pulse 1.4s ease-in-out infinite;
+  background: rgb(255 255 255 / 7%);
+  border-radius: 6px;
+  height: 1.3rem;
+  width: 10rem;
+}
+
+.rowSkeletonCards {
+  display: grid;
+  gap: clamp(0.75rem, 1.1vw, 1rem);
+  grid-auto-columns: clamp(15rem, 24vw, 22rem);
+  grid-auto-flow: column;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chipSkeleton,
+  .rowSkeletonTitle {
+    animation: none;
+  }
+
+  .tile,
+  .tile img {
+    transition: none;
+  }
+}
+
+.directoryPlaceholder {
+  min-height: 22rem;
+}

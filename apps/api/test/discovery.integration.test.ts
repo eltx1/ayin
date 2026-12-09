@@ -1345,4 +1345,79 @@ databaseDescribe("Task 12 discovery and My AYIN", () => {
     expect(regional?.availability).toBe("AVAILABLE");
     expect(regional?.items[0]?.title).toBe("Global fallback video");
   });
+  it("lists only non-empty browse categories and pages each category by popularity or recency", async () => {
+    const owner = await register("Category creator", "category-creator@example.com");
+    const older = await publishVideo(
+      owner.user.channel.id,
+      "Older comedy",
+      new Date(Date.now() - 60_000),
+    );
+    const newer = await publishVideo(owner.user.channel.id, "Newer comedy");
+    const hidden = await publishVideo(owner.user.channel.id, "Private comedy");
+    const music = await publishVideo(owner.user.channel.id, "Music only");
+    const other = await publishVideo(owner.user.channel.id, "Uncategorised");
+    await prisma.video.update({ where: { id: hidden.id }, data: { visibility: "PRIVATE" } });
+    await prisma.videoCreatorMetadata.createMany({
+      data: [
+        { videoId: older.id, category: "COMEDY" },
+        { videoId: newer.id, category: "COMEDY" },
+        { videoId: hidden.id, category: "COMEDY" },
+        { videoId: music.id, category: "MUSIC" },
+        { videoId: other.id, category: "OTHER" },
+      ],
+    });
+    await prisma.watchHistory.create({
+      data: { profileId: owner.user.profile.id, videoId: older.id, viewCount: 7 },
+    });
+
+    const list = await app.inject({ method: "GET", url: "/public/discovery/categories" });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().categories.map((entry: { key: string }) => entry.key)).toEqual([
+      "MUSIC",
+      "COMEDY",
+    ]);
+
+    const popular = await app.inject({
+      method: "GET",
+      url: "/public/discovery/categories/comedy?limit=1",
+    });
+    expect(popular.statusCode).toBe(200);
+    expect(popular.json().category).toBe("COMEDY");
+    expect(popular.json().sort).toBe("popular");
+    expect(popular.json().items.map((item: { id: string }) => item.id)).toEqual([older.id]);
+    const rest = await app.inject({
+      method: "GET",
+      url: `/public/discovery/categories/comedy?limit=1&cursor=${popular.json().nextCursor}`,
+    });
+    expect(rest.json().items.map((item: { id: string }) => item.id)).toEqual([newer.id]);
+    expect(rest.json().nextCursor).toBeNull();
+
+    const latest = await app.inject({
+      method: "GET",
+      url: "/public/discovery/categories/COMEDY?sort=latest",
+    });
+    expect(latest.json().items.map((item: { id: string }) => item.id)).toEqual([
+      newer.id,
+      older.id,
+    ]);
+
+    const empty = await app.inject({ method: "GET", url: "/public/discovery/categories/travel" });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().availability).toBe("EMPTY");
+    expect(
+      (await app.inject({ method: "GET", url: "/public/discovery/categories/other" })).statusCode,
+    ).toBe(404);
+    expect(
+      (await app.inject({ method: "GET", url: "/public/discovery/categories/comedy?sort=random" }))
+        .statusCode,
+    ).toBe(400);
+
+    const signedIn = await app.inject({
+      method: "GET",
+      url: "/discovery/categories",
+      headers: { cookie: owner.cookie },
+    });
+    expect(signedIn.statusCode).toBe(200);
+    expect(signedIn.json().categories).toHaveLength(2);
+  });
 });

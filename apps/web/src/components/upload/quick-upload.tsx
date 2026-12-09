@@ -64,6 +64,7 @@ import {
   EMPTY_METADATA_DRAFT,
   VideoMetadataFields,
 } from "./video-metadata-fields";
+import { browseCategories, categoryLabel } from "@/lib/video-categories";
 import styles from "./quick-upload.module.css";
 import { UploadDiagnosticReference } from "./upload-diagnostic-reference";
 
@@ -1958,6 +1959,31 @@ export function QuickUpload() {
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
+
+                <fieldset className={styles.categoryPicker}>
+                  <legend className={styles.fieldLabel}>
+                    {locale === "ar"
+                      ? "التصنيف · يساعد المشاهدين يلاقوا الفيديو"
+                      : "Category · helps viewers find your video"}
+                  </legend>
+                  <div className={styles.categoryChips}>
+                    {browseCategories.map((category) => (
+                      <button
+                        aria-pressed={metadataDraft.category === category}
+                        key={category}
+                        onClick={() =>
+                          setMetadataDraft((draft) => ({
+                            ...draft,
+                            category: draft.category === category ? "" : category,
+                          }))
+                        }
+                        type="button"
+                      >
+                        {categoryLabel(category, locale)}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
 
                 <div className={styles.progressCard}>
                   <div className={styles.progressText}>

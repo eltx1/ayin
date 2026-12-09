@@ -1,5 +1,6 @@
 "use client";
 import { uploadText } from "@/lib/upload-copy";
+import { categoryLabel, uploadCategories } from "@/lib/video-categories";
 
 import { useI18n } from "@/components/i18n/i18n-provider";
 
@@ -260,16 +261,11 @@ export function VideoMetadataFields({
           onChange={(event) => set("category", event.target.value as MetadataDraft["category"])}
         >
           <option value="">{copy("Not set")}</option>
-          <option value="ENTERTAINMENT">{copy("Entertainment")}</option>
-          <option value="EDUCATION">{copy("Education")}</option>
-          <option value="GAMING">{copy("Gaming")}</option>
-          <option value="MUSIC">{copy("Music")}</option>
-          <option value="NEWS">{copy("News")}</option>
-          <option value="SPORTS">{copy("Sports")}</option>
-          <option value="TECHNOLOGY">{copy("Technology")}</option>
-          <option value="LIFESTYLE">{copy("Lifestyle")}</option>
-          <option value="FILM_ANIMATION">{copy("Film & animation")}</option>
-          <option value="OTHER">{copy("Other")}</option>
+          {uploadCategories.map((category) => (
+            <option key={category} value={category}>
+              {categoryLabel(category, locale)}
+            </option>
+          ))}
         </select>
       </label>
 

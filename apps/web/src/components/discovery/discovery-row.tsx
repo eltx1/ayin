@@ -139,7 +139,7 @@ export function DiscoveryRow({
   );
 }
 
-function DiscoveryCard({
+export function DiscoveryCard({
   item,
   kicker,
   variant,

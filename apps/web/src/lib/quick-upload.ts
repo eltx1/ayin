@@ -26,7 +26,20 @@ export type VideoCategory =
   | "TECHNOLOGY"
   | "LIFESTYLE"
   | "FILM_ANIMATION"
-  | "OTHER";
+  | "OTHER"
+  | "COMEDY"
+  | "PODCASTS"
+  | "KIDS_FAMILY"
+  | "FOOD"
+  | "TRAVEL"
+  | "HEALTH_FITNESS"
+  | "BEAUTY_FASHION"
+  | "AUTOS"
+  | "SCIENCE"
+  | "BUSINESS"
+  | "HOWTO_DIY"
+  | "ANIMALS"
+  | "ARTS_CULTURE";
 export type RightsBasis = "OWNED" | "LICENSED" | "AUTHORIZED" | "PUBLIC_DOMAIN" | "OTHER";
 
 export interface VideoChapterInput {

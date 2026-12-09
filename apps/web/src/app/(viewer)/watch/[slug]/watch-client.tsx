@@ -24,6 +24,8 @@ import { formatNumber, formatDate } from "@/lib/i18n/format";
 import { translatePublicDiscovery } from "@/lib/i18n/public-discovery";
 import { localizedMediaTitle } from "@/lib/home-presentation";
 import { WatchRecommendations } from "@/components/viewer/watch-recommendations";
+import { AutoplaySwitch, UpNextOverlay } from "@/components/viewer/up-next";
+import { categoryLabel, categoryPath, isBrowseCategory } from "@/lib/video-categories";
 import { translateCatalogDetail } from "@/lib/i18n/catalog-detail";
 import { readPlayback, PlaybackReadError } from "@/lib/playback-request";
 import styles from "./page.module.css";
@@ -275,6 +277,34 @@ export function WatchContent({
     `${catalogText("series.season", { count: formatNumber(seasonNumber, locale) })} · ${catalogText("series.episode", { count: formatNumber(episodeNumber, locale) })}`;
   const displayTitle = seriesContext?.episode.title ?? data.video.title;
   const displayDescription = seriesContext?.episode.synopsis || data.video.description;
+  const playerFrame = useRef<HTMLDivElement>(null);
+  const category = !kidsMode && isBrowseCategory(data.video.category) ? data.video.category : null;
+  const tags = kidsMode
+    ? []
+    : [
+        ...new Set(
+          (Array.isArray(data.video.tags) ? data.video.tags : [])
+            .filter((tag): tag is string => typeof tag === "string")
+            .map((tag) => tag.trim())
+            .filter((tag) => tag.length > 0 && tag.length <= 40),
+        ),
+      ].slice(0, 6);
+  // A series continues with its next episode; everything else with the top pick.
+  const upNext = kidsMode
+    ? null
+    : seriesContext
+      ? seriesContext.nextEpisode
+        ? {
+            id: seriesContext.nextEpisode.video.slug,
+            title: seriesContext.nextEpisode.title,
+            href: `/watch/${encodeURIComponent(seriesContext.nextEpisode.video.slug)}`,
+            durationMs: null,
+            channelName: seriesContext.series.title,
+          }
+        : null
+      : ((data.detail.recommendations ?? data.detail.related).find(
+          (item) => item.id !== data.video.id,
+        ) ?? null);
   const sourceUrl = mediaAssetUrl(data.video.source.objectKey);
   if (!sourceUrl) throw new Error(t("watch.deliveryError"));
   const adaptiveSourceUrl = data.video.adaptiveSource
@@ -300,7 +330,7 @@ export function WatchContent({
     <>
       <div className={styles.watchLayout}>
         <div className={styles.mainColumn}>
-          <div className={styles.playerFrame}>
+          <div className={styles.playerFrame} ref={playerFrame}>
             <AnalyticsAyinPlayer
               advertisingEnabled={!kidsMode}
               analytics={analyticsSession?.analytics}
@@ -320,6 +350,7 @@ export function WatchContent({
               title={localizedMediaTitle(displayTitle, locale)}
               videoId={data.video.id}
             />
+            <UpNextOverlay frame={playerFrame} next={upNext} />
           </div>
           {!kidsMode ? <PageAdSlot placementKey="watch_below_player" /> : null}
           <section className={styles.details}>
@@ -372,6 +403,33 @@ export function WatchContent({
             <h1 dir="auto" title={displayTitle}>
               {localizedMediaTitle(displayTitle, locale)}
             </h1>
+            {category || tags.length ? (
+              <ul className={styles.topics}>
+                {category ? (
+                  <li>
+                    <Link
+                      className={styles.topicCategory}
+                      data-tv-focusable="true"
+                      href={localizePath(categoryPath(category), locale)}
+                    >
+                      {categoryLabel(category, locale)}
+                    </Link>
+                  </li>
+                ) : null}
+                {tags.map((tag) => (
+                  <li key={tag}>
+                    <Link
+                      className={styles.topicTag}
+                      data-tv-focusable="true"
+                      dir="auto"
+                      href={localizePath(`/search?q=${encodeURIComponent(tag)}`, locale)}
+                    >
+                      #{tag}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div className={styles.creatorBar}>
               {!kidsMode ? (
                 <Link
@@ -412,7 +470,18 @@ export function WatchContent({
           </section>
         </div>
         <WatchRecommendations
-          leading={!kidsMode ? <PageAdSlot placementKey="desktop_sidebar" /> : null}
+          leading={
+            !kidsMode ? (
+              <>
+                {upNext ? (
+                  <div className={styles.autoplayRow}>
+                    <AutoplaySwitch />
+                  </div>
+                ) : null}
+                <PageAdSlot placementKey="desktop_sidebar" />
+              </>
+            ) : null
+          }
           currentId={data.video.id}
           items={data.detail.recommendations ?? data.detail.related}
           related={data.detail.related}

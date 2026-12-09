@@ -141,6 +141,9 @@ export interface PublicPlaybackResponse {
       default: boolean;
     }>;
     chapters: AyinPlayerChapter[];
+    /** Creator-chosen category and tags; older API responses omit them. */
+    category?: string | null;
+    tags?: string[];
   };
   detail: {
     saveHook: { action: "WATCH_LATER"; available: boolean };

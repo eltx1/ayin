@@ -20,6 +20,9 @@ import {
   type DiscoveryHomeResponse,
 } from "@/lib/discovery";
 
+import { fetchCategories, type CategorySummary } from "@/lib/category-discovery";
+
+import { CategoryChipBar, CategoryRows, CategoryTiles } from "./category-browse";
 import { DiscoveryRow } from "./discovery-row";
 import { HomeSpotlight } from "./home-spotlight";
 import styles from "./discovery.module.css";
@@ -55,6 +58,7 @@ export function DiscoveryHome({
     kidsMode: boolean;
     identity: AyinIdentity | null;
     home: DiscoveryHomeResponse | null;
+    categories: CategorySummary[];
     status: "ready" | "error";
   } | null>(null);
 
@@ -64,11 +68,17 @@ export function DiscoveryHome({
     void withViewerReadDeadline(async (readSignal) => {
       const viewer = kidsMode ? null : await getIdentity(readSignal);
       readSignal.throwIfAborted();
-      const home = kidsMode
-        ? await fetchKidsDiscoveryHome(readSignal)
-        : await fetchDiscoveryHome(Boolean(viewer), readSignal);
+      // Categories are an enhancement: a failure there never blocks the home.
+      const [home, categories] = await Promise.all([
+        kidsMode
+          ? fetchKidsDiscoveryHome(readSignal)
+          : fetchDiscoveryHome(Boolean(viewer), readSignal),
+        kidsMode || !showHero
+          ? Promise.resolve([])
+          : fetchCategories(Boolean(viewer), readSignal).catch(() => []),
+      ]);
       if (!Array.isArray(home.rows)) throw new Error("Discovery unavailable");
-      return { identity: viewer, home };
+      return { identity: viewer, home, categories };
     }, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted)
@@ -81,11 +91,12 @@ export function DiscoveryHome({
             kidsMode,
             identity: null,
             home: null,
+            categories: [],
             status: "error",
           });
       });
     return () => controller.abort();
-  }, [bootstrapRevision, bootstrapSuspended, kidsMode]);
+  }, [bootstrapRevision, bootstrapSuspended, kidsMode, showHero]);
 
   const currentRead =
     !bootstrapSuspended && read?.revision === bootstrapRevision && read.kidsMode === kidsMode
@@ -110,6 +121,9 @@ export function DiscoveryHome({
   const managedHero =
     home?.mode === "MANAGED" && navigationStatus === "ready" && controls?.resolvedHero;
   const stateKey = `${bootstrapRevision}:${identityRevision}:${kidsMode}`;
+  const showCategories = showHero && !kidsMode;
+  const categories = home ? (currentRead?.categories ?? []) : null;
+  const tilesAfter = Math.min(1, visibleRows.length - 1);
   const artworkFor = (featuredHref: string | null): readonly string[] => {
     const items = visibleRows.flatMap((row) => row.items);
     if (featuredHref) {
@@ -173,7 +187,7 @@ export function DiscoveryHome({
   } else {
     content = (
       <div className={styles.rows} data-private-viewer-state key={stateKey}>
-        {visibleRows.length > 3 && showHero ? (
+        {visibleRows.length > 3 && showHero && !categories?.length ? (
           <nav aria-label={copy("home.sections")} className={styles.sectionLinks}>
             {visibleRows.map((row) => (
               <a data-tv-focusable="true" href={`#${homeSectionAnchor(row.key)}`} key={row.key}>
@@ -191,8 +205,21 @@ export function DiscoveryHome({
               row={row}
             />
             {!kidsMode && index === Math.min(1, visibleRows.length - 1) ? betweenRows : null}
+            {showCategories && index === tilesAfter && categories?.length ? (
+              <CategoryTiles
+                categories={categories}
+                description={copy("category.browseDescription")}
+              />
+            ) : null}
           </Fragment>
         ))}
+        {showCategories && categories?.length ? (
+          <CategoryRows
+            authenticated={Boolean(currentRead?.identity)}
+            categories={categories}
+            exclude={spotlight ? [spotlight.id] : []}
+          />
+        ) : null}
         {showHero ? (
           <section className={styles.exploreMore}>
             <div>
@@ -210,6 +237,9 @@ export function DiscoveryHome({
 
   return (
     <>
+      {showCategories && !unavailable ? (
+        <CategoryChipBar active="all" categories={categories} />
+      ) : null}
       {showHero ? (
         spotlight ? (
           <div data-private-viewer-state key={`spotlight:${stateKey}`}>

@@ -7,6 +7,8 @@ import { useI18n } from "@/components/i18n/i18n-provider";
 import styles from "./content-row.module.css";
 
 interface ContentRowProperties {
+  /** Optional heading link, e.g. "See all", placed before the rail controls. */
+  action?: ReactNode;
   anchorId?: string;
   children: ReactNode;
   eyebrow?: string;
@@ -16,6 +18,7 @@ interface ContentRowProperties {
 }
 
 export function ContentRow({
+  action,
   anchorId,
   children,
   eyebrow,
@@ -71,6 +74,7 @@ export function ContentRow({
             {title}
           </h2>
         </div>
+        {action ? <div className={styles.action}>{action}</div> : null}
         <div
           aria-label={t("carousel.controls", { title })}
           className={styles.controls}

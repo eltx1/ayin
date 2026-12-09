@@ -13,7 +13,36 @@
 }
 
 .heading > div:first-child {
+  flex: 1;
   min-width: 0;
+}
+
+.action {
+  flex: none;
+}
+
+.action a {
+  border-radius: 999px;
+  color: var(--muted-strong);
+  display: inline-flex;
+  font-size: 0.86rem;
+  font-weight: 650;
+  padding: 0.45rem 0.85rem;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.action a:hover,
+.action a:focus-visible {
+  background: rgb(255 255 255 / 10%);
+  color: var(--foreground);
+}
+
+.action a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .heading p {

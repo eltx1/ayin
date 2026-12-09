@@ -8,7 +8,11 @@ interface Candidate {
 export function selectWatchRecommendations<T extends Candidate>(
   candidates: readonly T[],
   current: Candidate,
+  options: { affinity?: (item: T) => number; limit?: number } = {},
 ): T[] {
+  const limit = options.limit ?? 12;
+  const score = (item: T) =>
+    (options.affinity?.(item) ?? 0) + Number(item.contentType === current.contentType);
   const seen = new Set([current.id]);
   const pending = candidates
     .filter((item) => {
@@ -16,14 +20,10 @@ export function selectWatchRecommendations<T extends Candidate>(
       seen.add(item.id);
       return true;
     })
-    .sort(
-      (a, b) =>
-        Number(b.contentType === current.contentType) -
-        Number(a.contentType === current.contentType),
-    );
+    .sort((a, b) => score(b) - score(a));
   const counts = new Map<string, number>();
   const result: T[] = [];
-  while (pending.length && result.length < 12) {
+  while (pending.length && result.length < limit) {
     // Keep relevance/recency order while giving other available creators room.
     const diverse = pending.findIndex((item) => (counts.get(item.channel.id) ?? 0) < 2);
     const [item] = pending.splice(diverse === -1 ? 0 : diverse, 1);

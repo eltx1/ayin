@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/design-system";
 
+import { CategoryDirectory } from "@/components/discovery/category-browse";
 import { BrowseNavigation } from "@/components/viewer/browse-navigation";
 import styles from "@/components/viewer/browse-navigation.module.css";
 import { getRequestLocale } from "@/lib/i18n/server";
@@ -23,6 +24,7 @@ export default async function BrowsePage() {
         description={translate(locale, "browse.description")}
       />
       <BrowseNavigation />
+      <CategoryDirectory />
     </main>
   );
 }

@@ -21,6 +21,19 @@ export const VIDEO_CATEGORIES = [
   "LIFESTYLE",
   "FILM_ANIMATION",
   "OTHER",
+  "COMEDY",
+  "PODCASTS",
+  "KIDS_FAMILY",
+  "FOOD",
+  "TRAVEL",
+  "HEALTH_FITNESS",
+  "BEAUTY_FASHION",
+  "AUTOS",
+  "SCIENCE",
+  "BUSINESS",
+  "HOWTO_DIY",
+  "ANIMALS",
+  "ARTS_CULTURE",
 ] as const;
 export const VIDEO_CONTENT_TYPES = ["CREATOR_VIDEO", "MOVIE", "DOCUMENTARY"] as const;
 export const RIGHTS_BASES = ["OWNED", "LICENSED", "AUTHORIZED", "PUBLIC_DOMAIN", "OTHER"] as const;

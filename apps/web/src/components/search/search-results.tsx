@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { CategoryDirectory } from "@/components/discovery/category-browse";
 import { useI18n } from "@/components/i18n/i18n-provider";
 import { MediaCard } from "@/components/viewer/media-card";
 import { useViewerProduct } from "@/components/viewer/viewer-product-context";
@@ -61,7 +62,10 @@ export function SearchResults({ query, cursor }: { query: string; cursor?: strin
 
   if (query.length < 2)
     return (
-      <EmptyState description={t("search.discoverDescription")} title={t("search.discoverTitle")} />
+      <CategoryDirectory
+        description={translatePublicDiscovery(locale, "search.exploreDescription")}
+        title={translatePublicDiscovery(locale, "search.exploreTitle")}
+      />
     );
   const current = read?.key === key && isAudienceCurrent() ? read : null;
   if (audienceStatus === "error" || current?.error)
@@ -98,14 +102,20 @@ export function SearchResultContent({
     <>
       <SearchAnalytics queryLength={query.length} resultCount={results.items.length} />
       {results.items.length === 0 ? (
-        <EmptyState
-          description={
-            locale === "ar"
-              ? t("search.tryAnother")
-              : (results.emptyMessage ?? t("search.tryAnother"))
-          }
-          title={t("search.noResults")}
-        />
+        <>
+          <EmptyState
+            description={
+              locale === "ar"
+                ? t("search.tryAnother")
+                : (results.emptyMessage ?? t("search.tryAnother"))
+            }
+            title={t("search.noResults")}
+          />
+          <CategoryDirectory
+            description={translatePublicDiscovery(locale, "search.exploreDescription")}
+            title={translatePublicDiscovery(locale, "search.exploreTitle")}
+          />
+        </>
       ) : (
         <section aria-label={t("search.resultsAria", { query: results.query })}>
           <h2 dir="auto">{t("search.resultsFor", { query: results.query })}</h2>

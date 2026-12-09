@@ -14,7 +14,13 @@ import { z } from "zod";
 
 import { AuthGuard, type AuthenticatedRequest } from "../auth/auth.guard.js";
 import { TrustedRegionService, type HeaderBag } from "../video-policy/trusted-region.service.js";
-import { DiscoveryError, DiscoveryService, type DiscoveryContext } from "./discovery.service.js";
+import {
+  BROWSE_CATEGORIES,
+  DiscoveryError,
+  DiscoveryService,
+  type BrowseCategory,
+  type DiscoveryContext,
+} from "./discovery.service.js";
 import { homeStatusAfterRows } from "./home-composition.js";
 import { RegionalDiscoveryService } from "./regional-discovery.service.js";
 import { TrendingService } from "./trending.service.js";
@@ -27,6 +33,10 @@ const listQuerySchema = z
     limit: z.coerce.number().int().min(1).max(24).optional(),
   })
   .strict();
+
+const categoryQuerySchema = listQuerySchema.extend({
+  sort: z.enum(["popular", "latest"]).optional(),
+});
 
 @Controller("public/discovery")
 export class PublicDiscoveryController {
@@ -79,6 +89,37 @@ export class PublicDiscoveryController {
         rows,
       };
     });
+  }
+
+  @Get("categories")
+  @Header("Cache-Control", "private, no-store")
+  async categories(@Query() query: unknown, @Headers() headers: HeaderBag) {
+    parseListQuery(query);
+    return runDiscovery(() =>
+      this.discovery.getCategories({
+        availabilityCountryCode: this.trustedRegion.countryFromHeaders(headers),
+      }),
+    );
+  }
+
+  @Get("categories/:key")
+  @Header("Cache-Control", "private, no-store")
+  async category(
+    @Param("key") key: string,
+    @Query() query: unknown,
+    @Headers() headers: HeaderBag,
+  ) {
+    const category = parseCategoryKey(key);
+    const parsed = parseCategoryQuery(query);
+    return runDiscovery(() =>
+      this.discovery.getCategoryPage(
+        category,
+        parsed.sort ?? "popular",
+        { availabilityCountryCode: this.trustedRegion.countryFromHeaders(headers) },
+        parsed.cursor,
+        parsed.limit,
+      ),
+    );
   }
 
   @Get("kids")
@@ -241,6 +282,46 @@ export class DiscoveryController {
     });
   }
 
+  @Get("categories")
+  async categories(
+    @Req() request: AuthenticatedRequest,
+    @Query() query: unknown,
+    @Headers() headers: HeaderBag,
+  ) {
+    const parsed = parseListQuery(query);
+    return runDiscovery(() =>
+      this.discovery.getCategories({
+        accountId: request.ayinAuth.accountId,
+        profileId: parsed.profileId,
+        availabilityCountryCode: this.trustedRegion.countryFromHeaders(headers),
+      }),
+    );
+  }
+
+  @Get("categories/:key")
+  async category(
+    @Req() request: AuthenticatedRequest,
+    @Param("key") key: string,
+    @Query() query: unknown,
+    @Headers() headers: HeaderBag,
+  ) {
+    const category = parseCategoryKey(key);
+    const parsed = parseCategoryQuery(query);
+    return runDiscovery(() =>
+      this.discovery.getCategoryPage(
+        category,
+        parsed.sort ?? "popular",
+        {
+          accountId: request.ayinAuth.accountId,
+          profileId: parsed.profileId,
+          availabilityCountryCode: this.trustedRegion.countryFromHeaders(headers),
+        },
+        parsed.cursor,
+        parsed.limit,
+      ),
+    );
+  }
+
   @Get("my-ayin")
   async myAyin(
     @Req() request: AuthenticatedRequest,
@@ -285,6 +366,25 @@ function parseListQuery(query: unknown) {
       new DiscoveryError("INVALID_DISCOVERY_QUERY", "The discovery request is invalid."),
     );
   return parsed.data;
+}
+
+function parseCategoryQuery(query: unknown) {
+  const parsed = categoryQuerySchema.safeParse(query);
+  if (!parsed.success)
+    throw discoveryHttpError(
+      new DiscoveryError("INVALID_DISCOVERY_QUERY", "The discovery request is invalid."),
+    );
+  return parsed.data;
+}
+
+function parseCategoryKey(key: string): BrowseCategory {
+  const normalized = key.trim().toUpperCase().replace(/-/g, "_");
+  const category = BROWSE_CATEGORIES.find((value) => value === normalized);
+  if (!category)
+    throw discoveryHttpError(
+      new DiscoveryError("CATEGORY_NOT_FOUND", "This AYIN category is not available.", 404),
+    );
+  return category;
 }
 
 function regionalPermissionAllowed(regionalPermission?: string): boolean {

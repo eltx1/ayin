@@ -64,6 +64,7 @@ function harness(input: { hlsEnabled: boolean; generation?: typeof readyGenerati
       mediaPlaybackGeneration: { findFirst: generationLookup },
       videoCaptionTrack: { findMany: vi.fn().mockResolvedValue([]) },
       videoCreatorMetadata: { findUnique: vi.fn().mockResolvedValue(null) },
+      $queryRaw: vi.fn().mockResolvedValue([]),
     },
   };
   const settings = {

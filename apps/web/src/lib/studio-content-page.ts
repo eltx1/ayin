@@ -1,5 +1,6 @@
 import { AccountScopeError, requestAccountScope } from "./account-scope";
 import type { StudioVideo } from "./studio";
+import { uploadCategories } from "./video-categories";
 
 export const STUDIO_CONTENT_PAGE_SIZE = 25;
 export const STUDIO_CONTENT_HISTORY_LIMIT = 100;
@@ -88,20 +89,7 @@ function metadata(value: unknown): StudioVideo["metadata"] {
   return {
     contentType: known(row.contentType, ["CREATOR_VIDEO", "MOVIE", "DOCUMENTARY"]),
     tags: list(row.tags, 20, (value) => text(value, 40, 1)),
-    category: nullable(row.category, (value) =>
-      known(value, [
-        "ENTERTAINMENT",
-        "EDUCATION",
-        "GAMING",
-        "MUSIC",
-        "NEWS",
-        "SPORTS",
-        "TECHNOLOGY",
-        "LIFESTYLE",
-        "FILM_ANIMATION",
-        "OTHER",
-      ]),
-    ),
+    category: nullable(row.category, (value) => known(value, uploadCategories)),
     primaryLanguage: nullable(row.primaryLanguage, (value) => text(value, 35, 2)),
     recordingDate: nullable(row.recordingDate, (value) => {
       const result = text(value, 10, 10);
