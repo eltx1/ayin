@@ -7,7 +7,7 @@ Play Console and submits it. Other non-draft releases already on the track are k
 Environment:
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  service-account key JSON with Play release permission
 Arguments:
-  --package net.ayin.app.mobile --track internal|alpha|beta|production
+  --package stream.ayin.live --track internal|alpha|beta|production
   --aab path [--mapping path] --release-name "1.1.0 (7)"
 """
 

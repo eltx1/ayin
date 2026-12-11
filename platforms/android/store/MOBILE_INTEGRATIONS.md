@@ -1,6 +1,6 @@
 # AYIN Android mobile bridge v1
 
-The existing production-origin AndroidX WebView shell is reused. Its existing mobile package ID remains `net.ayin.app.mobile`; TV `net.ayin.app.tv` and Fire TV `net.ayin.app.firetv` do not link Google Mobile Ads or Firebase. No Capacitor/live reload/bundle OTA mechanism is added. Daily UI changes are served by the existing HTTPS `https://ayin.stream` origin; local native offline/retry UI survives connection failure, but does not pretend to provide offline video or a bundled copy of the SSR application.
+The existing production-origin AndroidX WebView shell is reused. Its existing mobile package ID remains `stream.ayin.live`; TV `net.ayin.app.tv` and Fire TV `net.ayin.app.firetv` do not link Google Mobile Ads or Firebase. No Capacitor/live reload/bundle OTA mechanism is added. Daily UI changes are served by the existing HTTPS `https://ayin.stream` origin; local native offline/retry UI survives connection failure, but does not pretend to provide offline video or a bundled copy of the SSR application.
 
 ## Native SDK pins
 
@@ -19,7 +19,7 @@ Pass through secure CI environment configuration or local Gradle properties. Nev
 
 | Name                              | Purpose                                                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `AYIN_FIREBASE_ANDROID_APP_ID`    | Firebase Android app ID for `net.ayin.app.mobile` (not the package name)                                     |
+| `AYIN_FIREBASE_ANDROID_APP_ID`    | Firebase Android app ID for `stream.ayin.live` (not the package name)                                     |
 | `AYIN_FIREBASE_API_KEY`           | Restricted Firebase client API key                                                                           |
 | `AYIN_FIREBASE_PROJECT_ID`        | Firebase project ID                                                                                          |
 | `AYIN_FIREBASE_SENDER_ID`         | Firebase project number / sender ID                                                                          |
@@ -49,7 +49,7 @@ Send data-only FCM messages. Local service checks opt-in, runtime-enabled type, 
 
 ## Remaining verification and release gates
 
-Run Gradle mobile unit tests, lint, debug APK, minified release APK/AAB, merged-manifest and 16KB alignment checks on CI. Run actual Google-enabled Android device tests for UMP accept/refuse/options, Analytics DebugView (`adb shell setprop debug.firebase.analytics.app net.ayin.app.mobile`), sample banner/interstitial lifecycle and FCM foreground/background/killed/tap/logout/account switch. Unit fixtures validate schema/PII rejection and cannot demonstrate SDK delivery.
+Run Gradle mobile unit tests, lint, debug APK, minified release APK/AAB, merged-manifest and 16KB alignment checks on CI. Run actual Google-enabled Android device tests for UMP accept/refuse/options, Analytics DebugView (`adb shell setprop debug.firebase.analytics.app stream.ayin.live`), sample banner/interstitial lifecycle and FCM foreground/background/killed/tap/logout/account switch. Unit fixtures validate schema/PII rejection and cannot demonstrate SDK delivery.
 
 Crashlytics native SDK is included, disabled by default, shares the disclosed analytics/diagnostics opt-in, clears unsent reports when disabled, and never receives a user ID/custom text logs. With real Firebase configuration, pinned Google Services/Crashlytics plugins generate build IDs. `AYIN_CRASHLYTICS_UPLOAD_MAPPING=true` uploads release R8 mapping; unsigned CI retains mapping without upload. Actual crash receipt remains a configured-device release gate; web JavaScript monitoring is separate. The mobile flavor registers each trusted WebView with Google Mobile Ads and advertises `ads.webview` on success. Independent Android page/video WebView controls permit existing GPT/HTML5 IMA placements; both default off. Browser consent remains separate from native UMP. Native SDK dispatch checks active web ads, media and uploads before loading/showing; web IMA hides any mounted native banner. Web/PWA/TV retain their existing path. Native feed ad, rewarded, app-open, native IMA/player, Cast, camera/microphone capture and background uploader are not added. Their adoption needs a reviewed native release. The document picker passes a URI and never reads the entire selected video into JavaScript.
 

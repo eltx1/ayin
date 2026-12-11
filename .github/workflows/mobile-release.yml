@@ -3,17 +3,17 @@ name: Mobile release artifacts (optional Google Play draft upload)
 on:
   workflow_call:
     secrets:
-      AYIN_FIREBASE_API_KEY:
+      AYIN_PLAY_FIREBASE_API_KEY:
         required: false
-      AYIN_ANDROID_KEYSTORE_BASE64:
+      AYIN_PLAY_ANDROID_KEYSTORE_BASE64:
         required: false
-      AYIN_ANDROID_KEYSTORE_PASSWORD:
+      AYIN_PLAY_ANDROID_KEYSTORE_PASSWORD:
         required: false
-      AYIN_ANDROID_KEY_ALIAS:
+      AYIN_PLAY_ANDROID_KEY_ALIAS:
         required: false
-      AYIN_ANDROID_KEY_PASSWORD:
+      AYIN_PLAY_ANDROID_KEY_PASSWORD:
         required: false
-      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:
+      AYIN_PLAY_SERVICE_ACCOUNT_JSON:
         required: false
     inputs:
       platform:
@@ -75,10 +75,10 @@ jobs:
     environment: mobile-production
     env:
       AYIN_ADMOB_ANDROID_APP_ID: ${{ vars.AYIN_ADMOB_ANDROID_APP_ID || 'ca-app-pub-8725008606772789~6909207941' }}
-      AYIN_FIREBASE_ANDROID_APP_ID: ${{ vars.AYIN_FIREBASE_ANDROID_APP_ID || '1:793773986611:android:a3cb5f976a8d5b41e2e446' }}
-      AYIN_FIREBASE_PROJECT_ID: ${{ vars.AYIN_FIREBASE_PROJECT_ID || 'ayin-acfa1' }}
-      AYIN_FIREBASE_SENDER_ID: ${{ vars.AYIN_FIREBASE_SENDER_ID || '793773986611' }}
-      AYIN_FIREBASE_API_KEY: ${{ secrets.AYIN_FIREBASE_API_KEY }}
+      AYIN_FIREBASE_ANDROID_APP_ID: ${{ vars.AYIN_PLAY_FIREBASE_ANDROID_APP_ID || '1:677569540624:android:5a257278c3bc3f446c9095' }}
+      AYIN_FIREBASE_PROJECT_ID: ${{ vars.AYIN_PLAY_FIREBASE_PROJECT_ID || 'ayin-play' }}
+      AYIN_FIREBASE_SENDER_ID: ${{ vars.AYIN_PLAY_FIREBASE_SENDER_ID || '677569540624' }}
+      AYIN_FIREBASE_API_KEY: ${{ secrets.AYIN_PLAY_FIREBASE_API_KEY }}
       AYIN_CRASHLYTICS_UPLOAD_MAPPING: ${{ inputs.signed && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
@@ -87,10 +87,10 @@ jobs:
       - name: Validate configured release
         env:
           SIGNED: ${{ inputs.signed }}
-          AYIN_ANDROID_KEYSTORE_BASE64: ${{ secrets.AYIN_ANDROID_KEYSTORE_BASE64 }}
-          AYIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.AYIN_ANDROID_KEYSTORE_PASSWORD }}
-          AYIN_ANDROID_KEY_ALIAS: ${{ secrets.AYIN_ANDROID_KEY_ALIAS }}
-          AYIN_ANDROID_KEY_PASSWORD: ${{ secrets.AYIN_ANDROID_KEY_PASSWORD }}
+          AYIN_ANDROID_KEYSTORE_BASE64: ${{ secrets.AYIN_PLAY_ANDROID_KEYSTORE_BASE64 }}
+          AYIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.AYIN_PLAY_ANDROID_KEYSTORE_PASSWORD }}
+          AYIN_ANDROID_KEY_ALIAS: ${{ secrets.AYIN_PLAY_ANDROID_KEY_ALIAS }}
+          AYIN_ANDROID_KEY_PASSWORD: ${{ secrets.AYIN_PLAY_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           flags=()
@@ -123,10 +123,10 @@ jobs:
       - name: Sign bundle with upload key
         if: inputs.signed
         env:
-          AYIN_ANDROID_KEYSTORE_BASE64: ${{ secrets.AYIN_ANDROID_KEYSTORE_BASE64 }}
-          AYIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.AYIN_ANDROID_KEYSTORE_PASSWORD }}
-          AYIN_ANDROID_KEY_ALIAS: ${{ secrets.AYIN_ANDROID_KEY_ALIAS }}
-          AYIN_ANDROID_KEY_PASSWORD: ${{ secrets.AYIN_ANDROID_KEY_PASSWORD }}
+          AYIN_ANDROID_KEYSTORE_BASE64: ${{ secrets.AYIN_PLAY_ANDROID_KEYSTORE_BASE64 }}
+          AYIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.AYIN_PLAY_ANDROID_KEYSTORE_PASSWORD }}
+          AYIN_ANDROID_KEY_ALIAS: ${{ secrets.AYIN_PLAY_ANDROID_KEY_ALIAS }}
+          AYIN_ANDROID_KEY_PASSWORD: ${{ secrets.AYIN_PLAY_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
@@ -135,6 +135,9 @@ jobs:
           from pathlib import Path
           (Path(os.environ['RUNNER_TEMP']) / 'upload.keystore').write_bytes(base64.b64decode(os.environ['AYIN_ANDROID_KEYSTORE_BASE64'], validate=True))
           PY
+          keytool -exportcert -keystore "$RUNNER_TEMP/upload.keystore" -alias "$AYIN_ANDROID_KEY_ALIAS" \
+            -storepass:env AYIN_ANDROID_KEYSTORE_PASSWORD > "$RUNNER_TEMP/upload.der"
+          openssl x509 -in platforms/android/store/ayin-play-upload.pem -outform DER | cmp - "$RUNNER_TEMP/upload.der"
           jarsigner -keystore "$RUNNER_TEMP/upload.keystore" \
             -storepass:env AYIN_ANDROID_KEYSTORE_PASSWORD -keypass:env AYIN_ANDROID_KEY_PASSWORD \
             "$RUNNER_TEMP/ayin-release/AYIN-release.aab" "$AYIN_ANDROID_KEY_ALIAS"
@@ -162,11 +165,11 @@ jobs:
       - name: Upload the signed bundle to Google Play as a draft
         if: inputs.signed && inputs.platform == 'android' && inputs.play_track != ''
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.AYIN_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
           python3 -m pip install --quiet --disable-pip-version-check google-auth==2.38.0 requests==2.32.3
-          python3 scripts/play-upload.py --package net.ayin.app.mobile --track "${{ inputs.play_track }}" \
+          python3 scripts/play-upload.py --package stream.ayin.live --track "${{ inputs.play_track }}" \
             --aab "$RUNNER_TEMP/ayin-release/AYIN-release.aab" \
             --mapping "$RUNNER_TEMP/ayin-release/mapping.txt" \
             --release-name "${{ inputs.version_name }} (${{ inputs.version_code }})"

@@ -29,6 +29,16 @@ describe("Android Digital Asset Links", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("associates AYIN Play with its own distribution certificate", async () => {
+    vi.stubEnv(variable, "");
+    vi.stubEnv("AYIN_PLAY_APP_LINKS_SHA256_FINGERPRINTS", JSON.stringify([testFingerprint]));
+    const response = GET();
+    expect(response.status).toBe(200);
+    const [entry] = await response.json();
+    expect(entry.target.package_name).toBe("stream.ayin.live");
+    expect(entry.target.sha256_cert_fingerprints).toEqual([testFingerprint.toUpperCase()]);
+  });
+
   it("serves exactly one mobile package association without redirect", async () => {
     vi.stubEnv(variable, JSON.stringify([testFingerprint, testFingerprint.toUpperCase()]));
     const response = GET();

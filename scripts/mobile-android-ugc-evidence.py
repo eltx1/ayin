@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-APP_ID = "net.ayin.app.mobile"
+APP_ID = "stream.ayin.live"
 CHECKS = (
     "guest_review_paths",
     "signed_in_review_paths",

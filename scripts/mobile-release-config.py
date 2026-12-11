@@ -76,7 +76,7 @@ def main():
                 'client': [{
                     'client_info': {
                         'mobilesdk_app_id': os.environ['AYIN_FIREBASE_ANDROID_APP_ID'],
-                        'android_client_info': {'package_name': 'net.ayin.app.mobile'},
+                        'android_client_info': {'package_name': 'stream.ayin.live'},
                     },
                     'api_key': [{'current_key': os.environ['AYIN_FIREBASE_API_KEY']}],
                 }],

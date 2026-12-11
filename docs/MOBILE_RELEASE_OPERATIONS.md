@@ -4,10 +4,27 @@ This runbook describes the implemented release path. It is not evidence that a c
 
 ## Stable app identities
 
-- Android phone/tablet: `net.ayin.app.mobile`. Existing Google TV/Fire TV identifiers remain separate.
+- Android phone/tablet: `stream.ayin.live`. Existing Google TV/Fire TV identifiers remain separate.
 - iOS: `net.ayin.app.ios`; incoming-video Share Extension: `net.ayin.app.ios.share`; shared local container: `group.net.ayin.app.ios.sharing`. Existing tvOS remains separate.
 - Main hosted UI: `https://ayin.stream`; API: `https://api.ayin.stream`; media: `https://media.ayin.stream`.
 - Source of runtime configuration: AYIN admin mobile controls; API `/mobile/config`, through the web's existing `/api` proxy where used. There is no second Firebase Remote Config source.
+
+## AYIN Play Android upload identity
+
+The mobile application ID is `stream.ayin.live`. The upload certificate is
+`platforms/android/store/ayin-play-upload.pem`. Keep the private keystore and its
+password outside version control. The Android workflow checks the upload key against
+this certificate before signing. Use the certificate issued by Play App Signing for
+the installed app's Digital Asset Links. Set its fingerprints in
+`AYIN_PLAY_APP_LINKS_SHA256_FINGERPRINTS`; existing app associations keep their own setting.
+
+For the Android workflow, supply the `AYIN_PLAY_FIREBASE_ANDROID_APP_ID`,
+`AYIN_PLAY_FIREBASE_PROJECT_ID` and `AYIN_PLAY_FIREBASE_SENDER_ID` environment variables
+in GitHub Actions (configuration variables). Set `AYIN_PLAY_FIREBASE_API_KEY`,
+`AYIN_PLAY_ANDROID_KEYSTORE_BASE64`, `AYIN_PLAY_ANDROID_KEYSTORE_PASSWORD`,
+`AYIN_PLAY_ANDROID_KEY_PASSWORD` and `AYIN_PLAY_ANDROID_KEY_ALIAS` as protected Actions secrets.
+Use the AYIN Play Android client's configuration. Optional Play API upload uses
+`AYIN_PLAY_SERVICE_ACCOUNT_JSON` for the publisher owning this listing.
 
 ## Google Ad Manager app controls
 
@@ -37,7 +54,7 @@ Google's WebView API registration connects GPT/HTML5 IMA tags to supported app s
 
 ## Reusing the Android upload key
 
-For `net.ayin.app.mobile`, check **Play Console → App integrity → App signing → Upload key certificate** before provisioning a key. Compare its SHA-256 with the certificate in the existing keystore using `keytool -list -v -keystore upload.jks -alias YOUR_ALIAS`. Play's app signing certificate serves a different purpose. If Play has registered an upload certificate and the private key is lost, use Play's upload-key reset process. For the first upload, create one dedicated upload key and retain it for subsequent releases.
+For `stream.ayin.live`, check **Play Console → App integrity → App signing → Upload key certificate** before provisioning a key. Compare its SHA-256 with the certificate in the existing keystore using `keytool -list -v -keystore upload.jks -alias YOUR_ALIAS`. Play's app signing certificate serves a different purpose. If Play has registered an upload certificate and the private key is lost, use Play's upload-key reset process. For the first upload, create one dedicated upload key and retain it for subsequent releases.
 
 In the repository's `mobile-production` environment, store the keystore bytes encoded as single-line Base64 under `AYIN_ANDROID_KEYSTORE_BASE64`, plus `AYIN_ANDROID_KEYSTORE_PASSWORD`, `AYIN_ANDROID_KEY_ALIAS`, and `AYIN_ANDROID_KEY_PASSWORD`. Store the Android Firebase client configuration value in `AYIN_FIREBASE_API_KEY`. Use the environment secret editor or authenticated `gh secret set --env mobile-production` with values supplied by standard input. Keep an encrypted recovery copy of the keystore and its credentials in the owner's password manager or secret vault. GitHub Actions secrets are write-only and cannot serve as the recovery copy. Record the public SHA-256 and the recovery entry name after verification.
 
@@ -48,7 +65,7 @@ For the next release, update `platforms/mobile-release.json` on main with an unu
 The Android job can upload the signed AAB and its R8 mapping straight to a Play track as a **draft** release. It never sends anything for review or rolls it out: the owner opens the draft in Play Console, checks the version code and release notes, and submits it.
 
 1. Google Cloud Console (the project linked to Play): create a service account and a JSON key.
-2. Play Console → Users and permissions → Invite new user → the service account email → grant access to `net.ayin.app.mobile` with release permissions for the intended tracks.
+2. Play Console → Users and permissions → Invite new user → the service account email → grant access to `stream.ayin.live` with release permissions for the intended tracks.
 3. Store the whole JSON key as the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret in the `mobile-production` environment.
 4. Run the workflow on `main` with platform `android`, an unused increasing build number, signing enabled and `play_track` set (`internal` for a first check, `production` for the store draft).
 
@@ -85,7 +102,7 @@ Start with non-secret account facts: whether Google Play Console and an active A
 
 ### Android
 
-1. Confirm the Play app's package is `net.ayin.app.mobile`. For an existing listing, use its registered upload key; generating an unrelated key will not authorize an update. If the key is lost, complete the Play upload-key reset through the authorized owner before building. For a new listing, prepare a dedicated upload key in a secure local environment and retain an encrypted owner-controlled backup; enroll the app in Play App Signing.
+1. Confirm the Play app's package is `stream.ayin.live`. For an existing listing, use its registered upload key; generating an unrelated key will not authorize an update. If the key is lost, complete the Play upload-key reset through the authorized owner before building. For a new listing, prepare a dedicated upload key in a secure local environment and retain an encrypted owner-controlled backup; enroll the app in Play App Signing.
 2. In GitHub repository **Settings → Environments → mobile-production**, set the four `AYIN_ANDROID_KEYSTORE_*` / `AYIN_ANDROID_KEY_*` secrets listed above, plus the Android Firebase and AdMob configuration. Do not send the keystore, passwords or base64 values in chat. Base64 is transport encoding, not encryption.
 3. Run the signed production build after validated changes reach `main`. Check the AAB's signer fingerprint against the upload certificate registered in Play Console. `jarsigner -verify` checks signature integrity; it does not establish that the account accepts that identity. Upload the AAB to **internal testing**, then install the Play-delivered app on the test device.
 4. Use the **Play app signing certificate**, which can differ from the upload certificate, when configuring Android App Links and any Firebase/OAuth certificate restrictions. Validate links against the Play-installed build.
@@ -124,7 +141,7 @@ Official references: [Android app signing](https://developer.android.com/studio/
 | Crashlytics        | Controlled test crash from a test build, mapped native stack/dSYM association                                                                   | SDK installed or mapping file saved                        |
 | Upload             | Actual selected video, interruption/reselection/resume, completed file byte integrity, no premature READY                                       | Storage-provider unit mock                                 |
 
-For Android Analytics DebugView, use `adb shell setprop debug.firebase.analytics.app net.ayin.app.mobile` on the test device and clear it afterwards with `.none.`. On iOS, use Firebase's debug launch argument in the test scheme and inspect the linked project's DebugView. Do not enable debug diagnostics for public production sessions.
+For Android Analytics DebugView, use `adb shell setprop debug.firebase.analytics.app stream.ayin.live` on the test device and clear it afterwards with `.none.`. On iOS, use Firebase's debug launch argument in the test scheme and inspect the linked project's DebugView. Do not enable debug diagnostics for public production sessions.
 
 ## Limits that need explicit release decisions
 

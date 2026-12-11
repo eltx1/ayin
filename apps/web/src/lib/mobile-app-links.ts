@@ -1,4 +1,4 @@
-export function androidAssetLinks(raw: string | undefined): unknown[] | null {
+export function androidAssetLinks(raw: string | undefined, packageName = "net.ayin.app.mobile"): unknown[] | null {
   if (!raw) return null;
   try {
     const fingerprints: unknown = JSON.parse(raw);
@@ -19,7 +19,7 @@ export function androidAssetLinks(raw: string | undefined): unknown[] | null {
         relation: ["delegate_permission/common.handle_all_urls"],
         target: {
           namespace: "android_app",
-          package_name: "net.ayin.app.mobile",
+          package_name: packageName,
           sha256_cert_fingerprints: [
             ...new Set(fingerprints.map((value: string) => value.toUpperCase())),
           ],
