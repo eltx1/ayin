@@ -298,6 +298,11 @@
   .actions {
     display: grid;
   }
+  .actionFeedback {
+    /* Feedback wraps inside the action column instead of widening
+       it and pushing the neighboring Watch link below the clipped overlay. */
+    contain: inline-size;
+  }
   .overlay {
     /* Arabic actions may need another row on narrow screens. Reserve their
        natural height in the stage grid instead of clipping links under the
