@@ -32,11 +32,13 @@ export function ContentRow({
     if (!scroller) return;
     const measure = () => setOverflowing(scroller.scrollWidth > scroller.clientWidth + 1);
     const frame = window.requestAnimationFrame(measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(scroller);
+    if (!observer) window.addEventListener("resize", measure);
     return () => {
       window.cancelAnimationFrame(frame);
-      observer.disconnect();
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
     };
   }, [children]);
 
@@ -75,6 +77,7 @@ export function ContentRow({
           aria-label={t("carousel.controls", { title })}
           className={styles.controls}
           hidden={!overflowing}
+          role="group"
         >
           <button
             aria-label={t("carousel.previous", { title })}

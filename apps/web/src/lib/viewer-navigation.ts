@@ -1,5 +1,6 @@
 import type { TranslationKey } from "./i18n/translator";
 import { navigationItems, type NavigationFlagState } from "./navigation";
+import { stripLocalePrefix } from "./i18n/routing";
 import { canonicalPublicPath } from "./public-route-aliases";
 
 export interface ProductNavigationItem {
@@ -27,7 +28,6 @@ export const navigationLabelKeys: Partial<Record<string, TranslationKey>> = {
   tv: "nav.tv",
   creators: "nav.creators",
   shorts: "nav.shorts",
-  kids: "nav.kids",
   "my-ayin": "nav.myAyin",
   search: "nav.search",
   [browseNavigationKey]: "nav.browse",
@@ -38,7 +38,6 @@ export const browseDescriptionKeys: Partial<Record<string, TranslationKey>> = {
   series: "browse.series",
   creators: "browse.creators",
   shorts: "browse.clips",
-  kids: "browse.kids",
 };
 
 export function isProductNavigationItem(value: unknown): value is ProductNavigationItem {
@@ -77,6 +76,16 @@ export function buildViewerNavigation(
     if (!isInternalDestination(item.href)) return [];
     const [pathname, ...suffix] = item.href.split(/(?=[?#])/);
     const target = canonicalPublicPath(pathname ?? "/") + suffix.join("");
+    // Stored product controls and cached flags can outlive the retired Kids hub.
+    const publicPath = stripLocalePrefix(canonicalPublicPath(pathname ?? "/"));
+    if (
+      item.key === "kids" ||
+      item.featureFlag === "navigation.kids" ||
+      publicPath === "/kids" ||
+      publicPath.startsWith("/kids/")
+    ) {
+      return [];
+    }
     if (seenTargets.has(target) || seenKeys.has(item.key)) return [];
     seenTargets.add(target);
     seenKeys.add(item.key);

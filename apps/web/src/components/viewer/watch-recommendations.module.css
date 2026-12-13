@@ -157,3 +157,41 @@
     -webkit-line-clamp: 2;
   }
 }
+
+.sidebar {
+  padding: clamp(0.75rem, 1.15vw, 1.1rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.heading h2 {
+  font-size: clamp(1.2rem, 1.6vw, 1.44rem);
+}
+
+.filters {
+  flex-wrap: wrap;
+  overflow: visible;
+  row-gap: 0.4rem;
+}
+
+.filters button {
+  min-block-size: var(--control-target);
+  white-space: normal;
+}
+
+.card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  padding: 0.45rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artwork img {
+    transition: none;
+  }
+
+  .card:hover .artwork img {
+    transform: none;
+  }
+}

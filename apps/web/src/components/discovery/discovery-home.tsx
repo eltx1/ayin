@@ -173,7 +173,7 @@ export function DiscoveryHome({
   } else {
     content = (
       <div className={styles.rows} data-private-viewer-state key={stateKey}>
-        {visibleRows.length > 3 && showHero ? (
+        {visibleRows.length > 1 && showHero ? (
           <nav aria-label={copy("home.sections")} className={styles.sectionLinks}>
             {visibleRows.map((row) => (
               <a data-tv-focusable="true" href={`#${homeSectionAnchor(row.key)}`} key={row.key}>
