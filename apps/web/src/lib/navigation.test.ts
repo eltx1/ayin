@@ -11,7 +11,6 @@ describe("viewer navigation architecture", () => {
       "TV",
       "Creators",
       "Clips",
-      "Kids",
       "My AYIN",
       "Search",
     ]);
