@@ -78,8 +78,14 @@ export function buildViewerNavigation(
     const target = canonicalPublicPath(pathname ?? "/") + suffix.join("");
     // Stored product controls and cached flags can outlive the retired Kids hub.
     const publicPath = stripLocalePrefix(canonicalPublicPath(pathname ?? "/"));
-    if (item.key === "kids" || item.featureFlag === "navigation.kids" ||
-        publicPath === "/kids" || publicPath.startsWith("/kids/")) return [];
+    if (
+      item.key === "kids" ||
+      item.featureFlag === "navigation.kids" ||
+      publicPath === "/kids" ||
+      publicPath.startsWith("/kids/")
+    ) {
+      return [];
+    }
     if (seenTargets.has(target) || seenKeys.has(item.key)) return [];
     seenTargets.add(target);
     seenKeys.add(item.key);

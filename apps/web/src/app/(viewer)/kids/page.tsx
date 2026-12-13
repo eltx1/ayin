@@ -30,7 +30,6 @@ export default async function KidsPage() {
           description={t("kids.retiredDescription")}
         />
       </section>
-
     </main>
   );
 }

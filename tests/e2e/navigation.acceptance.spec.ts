@@ -328,7 +328,9 @@ test("Studio keeps direct upload and grouped paths while finance Admin stays ser
   });
 });
 
-test("a stale bookmark reaches the localized Kids retirement notice with no catalog or ad-decision request", async ({ page }) => {
+test("a stale bookmark reaches the localized Kids retirement notice with no catalog or ad-decision request", async ({
+  page,
+}) => {
   const observed: string[] = [];
   page.on("request", (request) => observed.push(request.url()));
   for (const [locale, title] of [
