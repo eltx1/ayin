@@ -344,5 +344,7 @@ test("a stale bookmark reaches the localized Kids retirement notice with no cata
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
     await expect(page.locator("main video, main a[href*='/watch/']")).toHaveCount(0);
   }
-  expect(observed.filter((url) => /\/ads\/page\/decision\/|\/discovery\/home/.test(url))).toEqual([]);
+  expect(observed.filter((url) => /\/ads\/page\/decision\/|\/discovery\/home/.test(url))).toEqual(
+    [],
+  );
 });
