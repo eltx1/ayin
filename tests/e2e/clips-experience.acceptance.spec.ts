@@ -95,6 +95,7 @@ test("Clips details submits one real authenticated report for the selected video
     const ack = JSON.parse(body);
     expect(ack).toMatchObject({
       id: expect.any(String),
+      reporterProfileId: expect.any(String),
       videoId: catalog.videos[0]!.id,
       reason: "HARASSMENT",
     });
@@ -103,7 +104,8 @@ test("Clips details submits one real authenticated report for the selected video
       reports: [
         {
           id: ack.id,
-          reporterProfileId: catalog.profileId,
+          reporterProfileId: ack.reporterProfileId,
+          reporterProfile: { accountId: catalog.accountId },
           videoId: catalog.videos[0]!.id,
           reason: "HARASSMENT",
           details: "Isolated safety UI fixture",
