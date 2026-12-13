@@ -1,4 +1,4 @@
-name: AYIN synthetic visual comparison diagnostics only
+name: AYIN live-baseline UI-only candidate diagnostics
 
 on:
   pull_request:
@@ -14,12 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: baseline
-            source: 563ce64d4065bf668c1ca2dc7f5770cd2b14e20a
-          - label: styles-only
-            source: 210bbdbc0e57fcfc816fc255817101038b6aedb6
-          - label: full-ux
-            source: 8c1c2c57715131761b29a92f98955d7d9e64d442
+          - label: exact-live-ui-port
+            source: 1dddda9e939d63f82cdff4339adb03c68f687baf
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -96,6 +92,9 @@ jobs:
           ffmpeg -version
           pnpm --filter @ayin/web build
           pnpm exec playwright test --config playwright.player-localization.config.ts --grep 'native frames, keyboard' --workers=1
+      - name: Recheck original protected Watch contract without changing it
+        if: always() && !cancelled()
+        run: pnpm exec playwright test tests/e2e/watch-viewer-audience.acceptance.spec.ts --workers=1 --output=test-results-watch-original
       - name: Preserve synthetic fixture screenshots
         if: always()
         uses: actions/upload-artifact@v4
