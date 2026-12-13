@@ -144,8 +144,8 @@ test("expires an enabled MFA challenge on mobile resume and offers a fresh sign-
     });
   });
   await prepareAdmin(page, true);
-  const subscriptionsBeforeChallenge = await page.evaluate(
-    () => Number(document.documentElement.dataset.visibilitySubscriptions ?? 0),
+  const subscriptionsBeforeChallenge = await page.evaluate(() =>
+    Number(document.documentElement.dataset.visibilitySubscriptions ?? 0),
   );
   await page.setViewportSize({ width: 390, height: 844 });
   let expiresAt = 0;
