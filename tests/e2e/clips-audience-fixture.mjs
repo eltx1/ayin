@@ -176,6 +176,7 @@ try {
             select: {
               id: true,
               reporterProfileId: true,
+              reporterProfile: { select: { accountId: true } },
               videoId: true,
               reason: true,
               details: true,
