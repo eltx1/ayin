@@ -52,6 +52,24 @@ test("Clips details submits one real authenticated report for the selected video
     await panel
       .getByLabel("Details (optional)", { exact: true })
       .fill("Isolated safety UI fixture");
+    // Observe the actual page response before DevTools may evict its resource.
+    // Do not intercept transport: return the original fetch Response unchanged.
+    await page.evaluate((reportUrl) => {
+      const originalFetch = window.fetch;
+      const witness = window as typeof window & { __clipsReportBody?: Promise<string> };
+      window.fetch = async (input, init) => {
+        const url =
+          input instanceof Request ? input.url : new URL(String(input), location.href).href;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url !== reportUrl || method.toUpperCase() !== "POST")
+          return originalFetch.call(window, input, init);
+        window.fetch = originalFetch;
+        const response = await originalFetch.call(window, input, init);
+        witness.__clipsReportBody = response.clone().text();
+        void witness.__clipsReportBody.catch(() => {});
+        return response;
+      };
+    }, API + "/trust/reports");
     const writes: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url() === API + "/trust/reports")
@@ -65,12 +83,35 @@ test("Clips details submits one real authenticated report for the selected video
     const response = await responsePromise;
     expect(response.status()).toBe(201);
     expect(response.request().headers()["x-ayin-expected-account"]).toBe(catalog.accountId);
-    expect(await response.json()).toMatchObject({
+    reportConfirmed = true;
+    await expect(panel.getByRole("status")).toContainText("Report received for review");
+    const body = await page.evaluate(async () => {
+      const witness = window as typeof window & { __clipsReportBody?: Promise<string> };
+      const captured = witness.__clipsReportBody;
+      delete witness.__clipsReportBody;
+      if (!captured) throw new Error("Real Clips report acknowledgement was not captured");
+      return await captured;
+    });
+    const ack = JSON.parse(body);
+    expect(ack).toMatchObject({
+      id: expect.any(String),
+      reporterProfileId: expect.any(String),
       videoId: catalog.videos[0]!.id,
       reason: "HARASSMENT",
     });
-    reportConfirmed = true;
-    await expect(panel.getByRole("status")).toContainText("Report received for review");
+    expect(fixture("reports", { fixtureId: catalog.fixtureId })).toEqual({
+      ok: true,
+      reports: [
+        {
+          id: ack.id,
+          reporterProfileId: ack.reporterProfileId,
+          reporterProfile: { accountId: catalog.accountId },
+          videoId: catalog.videos[0]!.id,
+          reason: "HARASSMENT",
+          details: "Isolated safety UI fixture",
+        },
+      ],
+    });
     await expect(panel.getByRole("button", { name: "Send report", exact: true })).toBeDisabled();
     expect(writes).toHaveLength(1);
     expect(JSON.parse(writes[0]!)).toEqual({

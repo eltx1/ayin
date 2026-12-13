@@ -130,18 +130,45 @@ test("enabled MFA keeps incorrect codes retryable and accepts the next valid cod
 test("expires an enabled MFA challenge on mobile resume and offers a fresh sign-in", async ({
   page,
 }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    document.addEventListener = new Proxy(document.addEventListener, {
+      apply(target, receiver, args) {
+        const result = Reflect.apply(target, receiver, args);
+        if (args[0] === "visibilitychange") {
+          const count = Number(document.documentElement.dataset.visibilitySubscriptions ?? 0);
+          document.documentElement.dataset.visibilitySubscriptions = String(count + 1);
+        }
+        return result;
+      },
+    });
+  });
   await prepareAdmin(page, true);
+  const subscriptionsBeforeChallenge = await page.evaluate(() =>
+    Number(document.documentElement.dataset.visibilitySubscriptions ?? 0),
+  );
   await page.setViewportSize({ width: 390, height: 844 });
+  let expiresAt = 0;
   await page.route(`${API}/auth/login`, async (route) => {
     const response = await route.fetch();
+    expiresAt = Date.now() + 60_000;
     await route.fulfill({
       response,
-      json: { ...(await response.json()), expiresAt: new Date(Date.now() + 60_000).toISOString() },
+      json: { ...(await response.json()), expiresAt: new Date(expiresAt).toISOString() },
     });
   });
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Two-step verification" })).toBeVisible();
-  await page.clock.setFixedTime(Date.now() + 120_000);
+  // The challenge can be visible before React has installed its passive effect.
+  await expect
+    .poll(() =>
+      page.evaluate(() => Number(document.documentElement.dataset.visibilitySubscriptions ?? 0)),
+    )
+    .toBeGreaterThan(subscriptionsBeforeChallenge);
+  expect(expiresAt).toBeGreaterThan(0);
+  // Simulate time passing while suspended, without executing the pending expiry timer.
+  await page.clock.setSystemTime(expiresAt + 60_000);
+  await expect(page.getByLabel("Authentication or recovery code")).toBeVisible();
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.locator('form [role="alert"]')).toContainText(

@@ -518,3 +518,24 @@
     transition: none;
   }
 }
+
+.topbar {
+  background: rgb(8 8 11 / 96%);
+  border-block-end-color: var(--border-strong);
+}
+
+.joinAction,
+.menuButton,
+.headerSearch button {
+  min-block-size: var(--control-target);
+  min-inline-size: var(--control-target);
+}
+
+:global(html[data-tv-platform]) .shell {
+  --shell-gutter: max(var(--page-gutter), 4vw);
+}
+
+:global(html[data-tv-platform]) .shell [data-tv-focusable="true"]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}

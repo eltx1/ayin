@@ -272,3 +272,72 @@ test("a failed response can be retried and stale spotlight is hidden on audience
   await expect(page.locator('[data-home-spotlight="replacement"]')).toBeVisible();
   await expect(page.locator('[data-home-spotlight="first"]')).toHaveCount(0);
 });
+
+for (const locale of ["en", "ar"] as const) {
+  test(`compact ${locale} shelves remain keyboard-accessible with reduced motion`, async ({
+    page,
+  }, testInfo) => {
+    const ar = locale === "ar";
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await control(page, () => ({
+      ...autoHome(),
+      rows: [
+        row("auto-discover", "RECENTLY_ADDED", [
+          film("two"),
+          film("three"),
+          film("four"),
+          film("five"),
+        ]),
+      ],
+    }));
+    await page.goto(ar ? "/ar?lang=ar" : "/?lang=en");
+    await expect(page.locator("html")).toHaveAttribute("dir", ar ? "rtl" : "ltr");
+    const next = page.locator("#discovery button[data-tv-focus-id$='-next']");
+    await expect(next).toBeVisible();
+    const hit = await next.boundingBox();
+    expect(hit?.width).toBeGreaterThanOrEqual(44);
+    expect(hit?.height).toBeGreaterThanOrEqual(44);
+    await next.focus();
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(() =>
+        page
+          .locator("#discovery")
+          .evaluate((el) =>
+            Array.from(el.querySelectorAll("div")).some((node) => Math.abs(node.scrollLeft) > 0),
+          ),
+      )
+      .toBe(true);
+    await fitsViewport(page);
+    await page.screenshot({
+      path: testInfo.outputPath(`home-${locale}-320.png`),
+      fullPage: true,
+    });
+  });
+}
+
+test("Studio separates guest sign-in from a service failure", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await control(page, autoHome);
+  let status = 401;
+  await page.route(`${API}/creator/studio/overview`, (route) =>
+    route.fulfill({ status, headers, json: { error: { message: "Controlled Studio response" } } }),
+  );
+  await page.goto("/studio?lang=en");
+  const studio = page.locator("main");
+  await expect(
+    studio.getByText("Sign in to view and manage your channel in Studio."),
+  ).toBeVisible();
+  await expect(studio.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(studio.getByRole("link", { name: "Quick upload" })).toHaveCount(0);
+  await fitsViewport(page);
+  status = 503;
+  await page.reload();
+  await expect(studio.getByText("Studio could not be loaded.")).toBeVisible();
+  await expect(studio.getByRole("button", { name: "Try again" })).toBeVisible();
+});

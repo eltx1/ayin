@@ -250,24 +250,31 @@ test("a serving slot holds its space from the server HTML, nothing moves, and th
     .toBe(true);
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  const reserve = page.locator('[data-ad-reserve="header_below"]');
-  const before = await reserve.evaluate((node) => {
-    const next = node.nextElementSibling as HTMLElement;
-    return {
-      height: node.getBoundingClientRect().height,
-      nextTop: next.getBoundingClientRect().top,
-    };
-  });
+  const readGeometry = async () => {
+    // Read the reservation and the actual content boundary in one browser sample.
+    // Streaming/hydration can replace a transient sibling between Playwright calls.
+    const sample = await page.waitForFunction(() => {
+      const slot = document.querySelector('#ayin-content > [data-ad-reserve="header_below"]');
+      const main = document.querySelector("#ayin-content > main");
+      if (
+        !slot ||
+        !main ||
+        !(slot.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ) {
+        return false;
+      }
+      return {
+        height: slot.getBoundingClientRect().height,
+        nextTop: main.getBoundingClientRect().top,
+      };
+    });
+    return (await sample.jsonValue()) as { height: number; nextTop: number };
+  };
+  const before = await readGeometry();
   await expect(
     page.frameLocator('[data-ad-reserve="header_below"] iframe').getByText("RESERVED AD"),
   ).toBeVisible();
-  const after = await reserve.evaluate((node) => {
-    const next = node.nextElementSibling as HTMLElement;
-    return {
-      height: node.getBoundingClientRect().height,
-      nextTop: next.getBoundingClientRect().top,
-    };
-  });
+  const after = await readGeometry();
   expect(before.height).toBeGreaterThan(90);
   expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(4);
   expect(Math.abs(after.nextTop - before.nextTop)).toBeLessThanOrEqual(4);

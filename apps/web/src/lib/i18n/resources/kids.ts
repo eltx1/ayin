@@ -1,4 +1,6 @@
 export const kidsEn = {
+  "kids.retiredTitle": "AYIN Kids is no longer available",
+  "kids.retiredDescription": "The separate Kids section has been retired.",
   "kids.metaTitle": "AYIN Kids",
   "kids.metaDescription": "Explore videos specifically classified for the AYIN Kids catalog.",
   "kids.eyebrow": "AYIN Kids",
@@ -15,6 +17,8 @@ export const kidsEn = {
 } as const;
 
 export const kidsAr: Record<keyof typeof kidsEn, string> = {
+  "kids.retiredTitle": "قسم AYIN Kids لم يعد متاحًا",
+  "kids.retiredDescription": "تم إيقاف قسم الأطفال المنفصل.",
   "kids.metaTitle": "AYIN Kids",
   "kids.metaDescription": "استكشف فيديوهات مصنفة خصيصًا لكتالوج AYIN Kids.",
   "kids.eyebrow": "AYIN Kids",

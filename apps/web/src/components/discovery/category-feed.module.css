@@ -72,6 +72,7 @@
 
 .sortBar {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 1.1rem var(--shell-gutter) 0.9rem;
 }
@@ -85,7 +86,7 @@
   font: inherit;
   font-size: 0.9rem;
   font-weight: 650;
-  min-height: 2.4rem;
+  min-height: 44px;
   padding: 0 1.05rem;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }

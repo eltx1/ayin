@@ -168,6 +168,21 @@ try {
           where: { id: owned.alternateProfileId },
           data: { isDefault: true, isKids: true },
         });
+      } else if (command === "reports") {
+        return {
+          ok: true,
+          reports: await tx.report.findMany({
+            where: { videoId: { in: ids } },
+            select: {
+              id: true,
+              reporterProfileId: true,
+              reporterProfile: { select: { accountId: true } },
+              videoId: true,
+              reason: true,
+              details: true,
+            },
+          }),
+        };
       } else if (command === "cleanup") {
         // Report targets use SET NULL, but the database requires exactly one target.
         // Delete reports targeting only these ownership-verified disposable video

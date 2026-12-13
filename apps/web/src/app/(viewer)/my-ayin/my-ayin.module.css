@@ -16,3 +16,19 @@
   margin: 0;
   max-inline-size: 64ch;
 }
+
+.hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start-color: var(--border-brand);
+  border-radius: var(--radius-panel);
+  margin-block: var(--space-4) var(--space-3);
+  margin-inline: var(--page-gutter);
+  padding: clamp(1.2rem, 3vw, 2.65rem);
+}
+
+@media (min-width: 1700px) {
+  .hero {
+    margin-inline: auto;
+  }
+}
