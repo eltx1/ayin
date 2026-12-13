@@ -237,3 +237,36 @@ details.panel[open] {
     justify-self: start;
   }
 }
+
+.dashboard > header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start-color: var(--border-brand);
+  border-radius: var(--radius-panel);
+  padding: clamp(1.05rem, 2.4vw, 1.8rem);
+}
+
+.counters dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.uploads li > span:last-child {
+  white-space: normal;
+}
+
+@media (max-width: 400px) {
+  .uploads li {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 0.45rem 0.65rem;
+  }
+
+  .uploads li > span:last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .videoMark {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+}

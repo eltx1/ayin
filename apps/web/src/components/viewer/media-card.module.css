@@ -262,3 +262,12 @@
     animation: none;
   }
 }
+
+.meta {
+  color: var(--muted-strong);
+}
+
+.card:focus-visible .copy strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}

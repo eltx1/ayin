@@ -82,6 +82,15 @@ export type StudioComment = {
   _count: { reactions: number; reports: number; replies: number };
 };
 
+export class StudioRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 async function studioFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
@@ -92,7 +101,7 @@ async function studioFetch<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-  if (!response.ok) throw new Error(await readApiError(response));
+  if (!response.ok) throw new StudioRequestError(await readApiError(response), response.status);
   return (await response.json()) as T;
 }
 

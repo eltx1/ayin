@@ -11,21 +11,11 @@
 .chips {
   display: flex;
   gap: 0.55rem;
-  mask-image: linear-gradient(
-    to var(--chip-fade-end, right),
-    #000 0,
-    #000 calc(100% - 2.5rem),
-    transparent
-  );
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  padding: 0.15rem var(--shell-gutter);
+  padding: 0.4rem var(--shell-gutter);
   scroll-padding-inline: var(--shell-gutter);
   scrollbar-width: none;
-}
-
-:global([dir="rtl"]) .chips {
-  --chip-fade-end: left;
 }
 
 .chips::-webkit-scrollbar {
@@ -42,7 +32,7 @@
   flex: none;
   font-size: 0.9rem;
   font-weight: 600;
-  height: 2.3rem;
+  min-block-size: var(--control-target);
   padding: 0 0.95rem;
   text-decoration: none;
   transition:
@@ -241,4 +231,33 @@
 
 .directoryPlaceholder {
   min-height: 22rem;
+}
+
+.moreCategories {
+  display: flex;
+  justify-content: center;
+  margin-block: 0.75rem 1.5rem;
+  padding-inline: var(--shell-gutter);
+}
+
+.moreCategories button {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  cursor: pointer;
+  font-weight: 650;
+  min-block-size: var(--control-target);
+  padding: 0.55rem 1rem;
+}
+
+.moreCategories button[aria-disabled="true"] {
+  background: transparent;
+  color: var(--muted-strong);
+  cursor: default;
+}
+
+.moreCategories button:not([aria-disabled="true"]):hover {
+  border-color: var(--border-brand);
+  background: var(--surface-elevated);
 }

@@ -499,3 +499,17 @@
     font-size: 0.68rem;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .titleBar,
+  .controls,
+  .iconButton,
+  .centerPlay {
+    transition: none;
+  }
+
+  .iconButton:hover:not(:disabled),
+  .iconButton.activeControl {
+    transform: none;
+  }
+}
