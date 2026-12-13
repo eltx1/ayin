@@ -10,9 +10,7 @@ if (
   !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) ||
   !/(?:^|_)(?:test|e2e|proof)(?:_|$)/i.test(target.pathname.slice(1))
 )
-  throw new Error(
-    "Clips fixtures require a disposable loopback test database.",
-  );
+  throw new Error("Clips fixtures require a disposable loopback test database.");
 const prisma = createPrismaClient(url);
 const [command, raw = "{}"] = process.argv.slice(2);
 const input = JSON.parse(raw);
@@ -35,15 +33,8 @@ try {
           passwordHash,
           viewerProfiles: {
             create: [
-              {
-                name: "Clips viewer",
-                slug: `clips-primary-${fixtureId}`,
-                isDefault: true,
-              },
-              {
-                name: "Alternate Clips viewer",
-                slug: `clips-alternate-${fixtureId}`,
-              },
+              { name: "Clips viewer", slug: `clips-primary-${fixtureId}`, isDefault: true },
+              { name: "Alternate Clips viewer", slug: `clips-alternate-${fixtureId}` },
             ],
           },
         },
@@ -63,10 +54,7 @@ try {
           slug: `clips-audience-${fixtureId}`,
         },
       });
-      await tx.channel.update({
-        where: { id: channel.id },
-        data: { primaryTvChannelId: tv.id },
-      });
+      await tx.channel.update({ where: { id: channel.id }, data: { primaryTvChannelId: tv.id } });
       const videos = [];
       const now = Date.now();
       for (let index = 0; index < count; index++) {
@@ -115,11 +103,8 @@ try {
       const owned = {
         fixtureId,
         accountId: account.id,
-        profileId: account.viewerProfiles.find((profile) => profile.isDefault)
-          .id,
-        alternateProfileId: account.viewerProfiles.find(
-          (profile) => !profile.isDefault,
-        ).id,
+        profileId: account.viewerProfiles.find((profile) => profile.isDefault).id,
+        alternateProfileId: account.viewerProfiles.find((profile) => !profile.isDefault).id,
         channelId: channel.id,
         email: account.email,
         videos,
@@ -137,21 +122,12 @@ try {
     process.stdout.write(JSON.stringify(result));
   } else {
     const result = await prisma.$transaction(async (tx) => {
-      if (
-        typeof input.fixtureId !== "string" ||
-        !/^[0-9a-f-]{36}$/i.test(input.fixtureId)
-      )
+      if (typeof input.fixtureId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.fixtureId))
         throw new Error("Fixture ID required.");
-      const saved = await tx.platformSetting.findUniqueOrThrow({
-        where: marker(input.fixtureId),
-      });
+      const saved = await tx.platformSetting.findUniqueOrThrow({ where: marker(input.fixtureId) });
       const owned = saved.value;
-      const account = await tx.account.findUniqueOrThrow({
-        where: { id: owned.accountId },
-      });
-      const channel = await tx.channel.findUniqueOrThrow({
-        where: { id: owned.channelId },
-      });
+      const account = await tx.account.findUniqueOrThrow({ where: { id: owned.accountId } });
+      const channel = await tx.channel.findUniqueOrThrow({ where: { id: owned.channelId } });
       if (
         owned.fixtureId !== input.fixtureId ||
         account.email !== `clips-audience-${input.fixtureId}@example.test` ||
@@ -159,43 +135,30 @@ try {
       )
         throw new Error("Fixture ownership mismatch.");
       for (const id of [owned.profileId, owned.alternateProfileId]) {
-        const profile = await tx.viewerProfile.findUniqueOrThrow({
-          where: { id },
-        });
-        if (profile.accountId !== account.id)
-          throw new Error("Profile ownership mismatch.");
+        const profile = await tx.viewerProfile.findUniqueOrThrow({ where: { id } });
+        if (profile.accountId !== account.id) throw new Error("Profile ownership mismatch.");
       }
       const ids = owned.videos.map((video) => video.id);
       if (
-        (await tx.video.count({
-          where: { id: { in: ids }, channelId: channel.id },
-        })) !== ids.length
+        (await tx.video.count({ where: { id: { in: ids }, channelId: channel.id } })) !== ids.length
       )
         throw new Error("Video ownership mismatch.");
       if (command === "default-kids") {
-        if (typeof input.isKids !== "boolean")
-          throw new Error("Expected a boolean.");
+        if (typeof input.isKids !== "boolean") throw new Error("Expected a boolean.");
         await tx.viewerProfile.update({
           where: { id: owned.profileId },
           data: { isKids: input.isKids },
         });
       } else if (command === "refresh-source") {
-        const index = owned.videos.findIndex(
-          (video) => video.id === input.videoId,
-        );
+        const index = owned.videos.findIndex((video) => video.id === input.videoId);
         if (index < 0) throw new Error("Owned video required.");
         const updated = await tx.mediaAsset.updateMany({
-          where: {
-            videoId: input.videoId,
-            channelId: channel.id,
-            kind: "SOURCE_VIDEO",
-          },
+          where: { videoId: input.videoId, channelId: channel.id, kind: "SOURCE_VIDEO" },
           data: {
             r2ObjectKey: `e2e/clips-audience/${input.fixtureId}/${index}/refreshed/canonical.mp4`,
           },
         });
-        if (updated.count !== 1)
-          throw new Error("Exactly one owned source required.");
+        if (updated.count !== 1) throw new Error("Exactly one owned source required.");
       } else if (command === "switch-default") {
         await tx.viewerProfile.updateMany({
           where: { id: { in: [owned.profileId, owned.alternateProfileId] } },
@@ -227,9 +190,7 @@ try {
           where: { videoId: { in: ids } },
         });
         await tx.videoPolicy.deleteMany({ where: { videoId: { in: ids } } });
-        await tx.video.deleteMany({
-          where: { id: { in: ids }, channelId: channel.id },
-        });
+        await tx.video.deleteMany({ where: { id: { in: ids }, channelId: channel.id } });
         await tx.channel.delete({ where: { id: channel.id } });
         await tx.account.delete({ where: { id: account.id } });
         await tx.platformSetting.delete({ where: marker(input.fixtureId) });
@@ -237,9 +198,7 @@ try {
           ok: true,
           removedReports: removedReports.count,
           remainingVideos: await tx.video.count({ where: { id: { in: ids } } }),
-          remainingReports: await tx.report.count({
-            where: { videoId: { in: ids } },
-          }),
+          remainingReports: await tx.report.count({ where: { videoId: { in: ids } } }),
         };
       } else throw new Error("Unknown Clips fixture command.");
       return { ok: true };
