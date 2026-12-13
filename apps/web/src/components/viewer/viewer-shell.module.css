@@ -524,6 +524,7 @@
   border-block-end-color: var(--border-strong);
 }
 
+.joinAction,
 .menuButton,
 .headerSearch button {
   min-block-size: var(--control-target);

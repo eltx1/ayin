@@ -264,7 +264,12 @@
 }
 
 .meta {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--muted-strong);
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .card:focus-visible .copy strong {

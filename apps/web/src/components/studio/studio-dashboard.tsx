@@ -53,14 +53,16 @@ export function StudioDashboard() {
         eyebrow={data?.channel.name ?? copy.title}
         description={copy.description}
         actions={
-          state === "ready" ? (
+          state === "ready" || state === "error" ? (
             <>
               <ActionLink href={href("/upload")} tone="primary">
                 {copy.upload}
               </ActionLink>
-              <ActionButton tone="secondary" onClick={refresh}>
-                {copy.refresh}
-              </ActionButton>
+              {state === "ready" ? (
+                <ActionButton tone="secondary" onClick={refresh}>
+                  {copy.refresh}
+                </ActionButton>
+              ) : null}
             </>
           ) : undefined
         }
