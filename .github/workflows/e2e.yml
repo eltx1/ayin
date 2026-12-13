@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 30a5c8a483032d0e751a446f256c97b0f08525ab
+          ref: de9d82de658369f7292d99402d9aa615357ce3d8
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -27,5 +27,5 @@ jobs:
       - name: Print exact pinned formatter patch
         run: |
           pnpm exec prettier --version
-          pnpm exec prettier --write tests/e2e/navigation.acceptance.spec.ts
-          git diff -- tests/e2e/navigation.acceptance.spec.ts
+          pnpm exec prettier --write tests/e2e/kids-viewer.acceptance.spec.ts
+          git diff -- tests/e2e/kids-viewer.acceptance.spec.ts
