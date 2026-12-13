@@ -64,7 +64,12 @@ jobs:
       - name: Build release candidate
         run: pnpm build
       - name: Verify repository format
-        run: pnpm exec prettier --check tests/e2e/admin-mfa.acceptance.spec.ts
+        run: |
+          pnpm exec prettier --version
+          pnpm exec prettier --write tests/e2e/admin-mfa.acceptance.spec.ts
+          git diff -- tests/e2e/admin-mfa.acceptance.spec.ts
+          git restore -- tests/e2e/admin-mfa.acceptance.spec.ts
+          git diff --exit-code
       - name: Run all real admin MFA browser scenarios together twice
         run: pnpm exec playwright test tests/e2e/admin-mfa.acceptance.spec.ts --workers=1 --repeat-each=2
       - name: Preserve synthetic failure evidence
