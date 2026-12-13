@@ -143,12 +143,13 @@ export function CategoryRows({
   authenticated: boolean;
   exclude?: readonly string[];
 }) {
+  const { locale } = useI18n();
   const [count, setCount] = useState(3);
   const sentinel = useRef<HTMLDivElement>(null);
   const total = categories.length;
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || count >= total) return;
+    if (!node || count >= total || typeof IntersectionObserver !== "function") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting))
@@ -171,6 +172,23 @@ export function CategoryRows({
         />
       ))}
       {count < total ? <div aria-hidden="true" className={styles.sentinel} ref={sentinel} /> : null}
+      {total > 3 ? (
+        <div className={styles.moreCategories}>
+          <button
+            aria-disabled={count >= total}
+            data-tv-focusable="true"
+            onClick={() => {
+              if (count < total) setCount((current) => Math.min(current + 3, total));
+            }}
+            type="button"
+          >
+            {translatePublicDiscovery(
+              locale,
+              count < total ? "category.more" : "category.allShown",
+            )}
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }

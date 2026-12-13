@@ -10,13 +10,14 @@ import {
   StatusNotice,
 } from "@/components/ui/design-system";
 import { studioOverviewAr, studioOverviewEn } from "@/lib/i18n/resources/studio-overview";
+import { StudioRequestError } from "@/lib/studio";
 import { getStudioOverviewSnapshot, type StudioOverviewSnapshot } from "@/lib/studio-overview";
 import styles from "./studio-dashboard.module.css";
 export function StudioDashboard() {
   const { locale, href, formatNumber } = useI18n();
   const copy = locale === "ar" ? studioOverviewAr : studioOverviewEn;
   const [data, setData] = useState<StudioOverviewSnapshot | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "auth" | "error">("loading");
   const read = useRef<AbortController | null>(null);
   const load = useCallback(() => {
     read.current?.abort();
@@ -29,8 +30,9 @@ export function StudioDashboard() {
           setState("ready");
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setState("error");
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setState(error instanceof StudioRequestError && error.status === 401 ? "auth" : "error");
       });
   }, []);
   useEffect(() => {
@@ -51,14 +53,18 @@ export function StudioDashboard() {
         eyebrow={data?.channel.name ?? copy.title}
         description={copy.description}
         actions={
-          <>
-            <ActionLink href={href("/upload")} tone="primary">
-              {copy.upload}
-            </ActionLink>
-            <ActionButton tone="secondary" disabled={state === "loading"} onClick={refresh}>
-              {copy.refresh}
-            </ActionButton>
-          </>
+          state === "ready" || state === "error" ? (
+            <>
+              <ActionLink href={href("/upload")} tone="primary">
+                {copy.upload}
+              </ActionLink>
+              {state === "ready" ? (
+                <ActionButton tone="secondary" onClick={refresh}>
+                  {copy.refresh}
+                </ActionButton>
+              ) : null}
+            </>
+          ) : undefined
         }
       />
       {state === "loading" && (
@@ -77,6 +83,11 @@ export function StudioDashboard() {
             </div>
           </div>
         </>
+      )}
+      {state === "auth" && (
+        <StatusNotice announce="polite">
+          {copy.signInRequired} <ActionLink href={href("/login")}>{copy.signIn}</ActionLink>
+        </StatusNotice>
       )}
       {state === "error" && (
         <StatusNotice tone="danger" announce="assertive">

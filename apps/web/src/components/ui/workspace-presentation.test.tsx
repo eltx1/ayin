@@ -45,7 +45,7 @@ describe("workspace presentation entrypoints", () => {
       expect(html).not.toContain('role="button"');
     });
 
-    it(`${locale} Studio retains one route heading and native loading actions`, () => {
+    it(`${locale} Studio retains one route heading and suppresses upload until verified`, () => {
       const html = renderToStaticMarkup(
         <I18nProvider locale={locale}>
           <StudioDashboard />
@@ -53,9 +53,8 @@ describe("workspace presentation entrypoints", () => {
       );
       expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
       expect(html).not.toMatch(/<main(?:\s|>)/);
-      expect(html).toContain(`href="${prefix}/upload"`);
-      expect(html).toContain('type="button"');
-      expect(html).toContain('disabled=""');
+      expect(html).not.toContain(`href="${prefix}/upload"`);
+      expect(html).not.toContain('type="button"');
       expect(html).not.toContain("<dl");
     });
 
