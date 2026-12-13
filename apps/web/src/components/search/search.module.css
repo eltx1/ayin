@@ -138,3 +138,18 @@
     border-color: CanvasText;
   }
 }
+
+.searchControls :is(input, button) {
+  min-block-size: var(--control-target);
+}
+
+.suggestions small {
+  color: var(--muted-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .searchControls :is(input, button),
+  .suggestions a {
+    transition: none;
+  }
+}

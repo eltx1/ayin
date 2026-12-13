@@ -70,3 +70,15 @@
     width: 100%;
   }
 }
+
+.page > header[data-density] {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-inline-start-color: var(--border-brand);
+  border-radius: var(--radius-panel);
+  padding: clamp(1rem, 2.6vw, 2rem);
+}
+
+.page > section > h2 {
+  margin-block-end: 0.85rem;
+}
