@@ -251,6 +251,9 @@ test("a serving slot holds its space from the server HTML, nothing moves, and th
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const reserve = page.locator('[data-ad-reserve="header_below"]');
+  // The reservation can arrive in an earlier Next.js stream chunk than its following content.
+  const nextContent = reserve.locator("xpath=following-sibling::*[1]");
+  await expect(nextContent).toBeAttached();
   const before = await reserve.evaluate((node) => {
     const next = node.nextElementSibling as HTMLElement;
     return {
@@ -261,6 +264,7 @@ test("a serving slot holds its space from the server HTML, nothing moves, and th
   await expect(
     page.frameLocator('[data-ad-reserve="header_below"] iframe').getByText("RESERVED AD"),
   ).toBeVisible();
+  await expect(nextContent).toBeAttached();
   const after = await reserve.evaluate((node) => {
     const next = node.nextElementSibling as HTMLElement;
     return {
