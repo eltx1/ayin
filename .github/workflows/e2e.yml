@@ -1,40 +1,23 @@
-name: V1 browser acceptance
+name: AYIN synthetic visual comparison diagnostics only
 
 on:
   pull_request:
-    paths:
-      - "apps/**"
-      - "packages/**"
-      - "tests/e2e/**"
-      - "tests/performance-media/**"
-      - "tests/performance-upload/**"
-      - "tests/recovery/**"
-      - "tests/r2-length/**"
-      - "tests/player-localization/**"
-      - "tests/pwa/**"
-      - "tests/captions/**"
-      - "tests/caption-delivery/**"
-      - "playwright.config.ts"
-      - "playwright.performance.config.ts"
-      - "playwright.native-media.config.ts"
-      - "playwright.changed-routes.config.ts"
-      - "playwright.upload-transport.config.ts"
-      - "playwright.recovery.config.ts"
-      - "playwright.r2-length.config.ts"
-      - "playwright.player-localization.config.ts"
-      - "playwright.pwa.config.ts"
-      - "playwright.captions.config.ts"
-      - "playwright.caption-delivery.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/e2e.yml"
-  workflow_dispatch:
+    branches: [diagnostics/ayin-live-563ce64-baseline]
+    paths: [".github/workflows/e2e.yml"]
 
 permissions:
   contents: read
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: baseline
+            source: 563ce64d4065bf668c1ca2dc7f5770cd2b14e20a
+          - label: styles-only
+            source: 210bbdbc0e57fcfc816fc255817101038b6aedb6
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -64,6 +47,13 @@ jobs:
       AYIN_E2E_STORAGE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Assert exact visual fixture source
+        env:
+          AYIN_SOURCE: ${{ matrix.source }}
+        run: test "$(git rev-parse HEAD)" = "$AYIN_SOURCE"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -84,419 +74,20 @@ jobs:
           pnpm db:seed
       - name: Build release candidate
         run: pnpm build
-      - name: Run browser acceptance
-        # Separate server processes keep independent fixture registration bursts
-        # from exhausting the real test-mode limiter; every ordinary test runs once.
-        run: |
-          status=0
-          for shard in 1 2 3 4 5 6 7 8; do
-            PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report/shard-${shard}" pnpm test:e2e --shard="${shard}/8" --output="test-results/shard-${shard}" || status=1
-          done
-          exit "$status"
-      - name: Run real PWA lifecycle acceptance
-        run: pnpm exec playwright test --config playwright.pwa.config.ts
-      - name: Run dormant upload recovery against synthetic provider and PostgreSQL
-        run: pnpm test:e2e:recovery
-      - name: Verify V2 multipart recovery across browser offline and reload
-        env:
-          AYIN_RECOVERY_TEST_V2: "1"
-          AYIN_LAB_DIRECT_TRANSFER: "1"
-        run: pnpm test:e2e:recovery
-      - name: Verify browser automatic length with independent local SigV4 verifier
-        run: pnpm exec playwright test --config playwright.r2-length.config.ts
-      - name: Preserve upload recovery evidence
+      - name: Render real localized Search and Watch journeys
+        run: pnpm exec playwright test tests/e2e/catalog-discovery.acceptance.spec.ts tests/e2e/search-viewer.acceptance.spec.ts --workers=1
+      - name: Render real Studio overview and Clips controls
+        if: always() && !cancelled()
+        run: pnpm exec playwright test tests/e2e/studio-overview.acceptance.spec.ts tests/e2e/clips-layout.acceptance.spec.ts --workers=1 --output=test-results-studio-clips
+      - name: Preserve synthetic fixture screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: upload-recovery-evidence
-          path: test-results-recovery
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Run caption recovery against independent HTTP storage
-        timeout-minutes: 10
-        # The eighteen dedicated journeys use real PUT/HEAD/read bytes, not the
-        # ordinary E2E adapter's hardcoded caption object. Keep counts separate.
-        env:
-          NEXT_PUBLIC_MEDIA_BASE_URL: http://127.0.0.1:3002
-        run: |
-          pnpm --filter @ayin/web build
-          pnpm test:e2e:captions
-      - name: Preserve caption recovery evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: caption-recovery-visuals-and-traces
+          name: ayin-synthetic-${{ matrix.label }}
           path: |
-            test-results-captions/**/captions-*.png
-            test-results-captions/**/test-failed-*.png
-            test-results-captions/**/trace.zip
-            playwright-report-captions
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Prepare native player media tooling
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
-          ffmpeg -version
-      - name: Run localized native player acceptance
-        env:
-          NEXT_PUBLIC_MEDIA_BASE_URL: http://127.0.0.1:3000
-        run: |
-          pnpm --filter @ayin/web build
-          pnpm exec playwright test --config playwright.player-localization.config.ts
-      - name: Verify native cross-origin caption delivery
-        timeout-minutes: 5
-        # Uses the actual Next route and independent localhost media origin;
-        # MP4 stays in its existing request mode while native Arabic cues load.
-        run: pnpm exec playwright test --config playwright.caption-delivery.config.ts
-      - name: Preserve native caption delivery evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-caption-delivery-evidence
-          path: test-results-caption-delivery
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve localized player evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: player-localization-evidence
-          path: |
-            test-results-player-localization/**/player-*.png
-            test-results-player-localization/**/player-*.json
-            test-results-player-localization/**/test-failed-*.png
-            test-results-player-localization/**/error-context.md
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve policy navigation evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: policy-navigation-evidence
-          path: test-results/**/legal-navigation-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report
-          retention-days: 7
-      - name: Preserve Clips layout evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: clips-layout-evidence
-          path: |
-            test-results/**/clips-layout-*.png
-            test-results/**/clips-layout-*.json
-            test-results/**/clips-layout.acceptance-*/test-failed-*.png
-            test-results/**/clips-layout.acceptance-*/error-context.md
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Clips audience and social evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: clips-audience-evidence
-          path: |
-            test-results/**/clips-audience-*.png
-            test-results/**/clips-audience-*.json
-            test-results/**/clips-viewer-audience.acceptance-*/test-failed-*.png
-            test-results/**/clips-viewer-audience.acceptance-*/error-context.md
-            test-results/**/clips-viewer-audience.acceptance-*/trace.zip
-            test-results/**/clips-social-scope.acceptance-*/test-failed-*.png
-            test-results/**/clips-social-scope.acceptance-*/error-context.md
-            test-results/**/clips-social-scope.acceptance-*/trace.zip
-            test-results/**/clips-focus-autoplay.acceptance-*/test-failed-*.png
-            test-results/**/clips-focus-autoplay.acceptance-*/error-context.md
-            test-results/**/clips-position-authority.acceptance-*/test-failed-*.png
-            test-results/**/clips-position-authority.acceptance-*/error-context.md
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Auth recovery visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: auth-recovery-visuals
-          path: |
-            test-results/**/design-auth-recovery-*.png
-            test-results/**/auth-recovery.acceptance-*/test-failed-*.png
-            test-results/**/auth-recovery.acceptance-*/error-context.md
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Catalog discovery visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: catalog-discovery-visuals
-          path: |
-            test-results/**/catalog-*.png
-            test-results/**/catalog-*.json
-            test-results/**/global-search-*.png
-            test-results/**/catalog-*.acceptance-*/error-context.md
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Upload PWA lifecycle failure report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report-pwa
-          path: playwright-report-pwa
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve public product visual evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: public-directory-visuals
-          path: |
-            test-results/**/directory-*.png
-            test-results/**/navigation-*.png
-            test-results/**/design-*.png
-            test-results-pwa/**/design-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve controlled runtime measurements
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: controlled-runtime-measurements
-          path: test-results/**/performance-baseline-*.json
-          if-no-files-found: ignore
-          retention-days: 30
-      - name: Preserve real PWA lifecycle evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pwa-lifecycle-evidence
-          path: test-results-pwa/**/pwa-lifecycle-*.json
-          if-no-files-found: ignore
-          retention-days: 30
-      - name: Preserve PWA lifecycle visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pwa-lifecycle-visuals
-          path: test-results-pwa/**/design-pwa-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Admin channel visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-channel-visuals
-          path: test-results/**/design-admin-channels-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Creator finance visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: creator-finance-visuals
-          path: test-results/**/design-creator-finance-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Creator TV visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: creator-tv-visuals
-          path: test-results/**/design-creator-tv-management-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve Admin finance visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-finance-visuals
-          path: test-results/**/design-admin-finance-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Preserve upload history visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: upload-history-visuals
-          path: test-results/**/design-upload-history-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve Admin payout detail visual evidence separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-payout-detail-visuals
-          path: test-results/**/design-admin-payout-detail-*.png
-          if-no-files-found: ignore
-          retention-days: 30
-
-      - name: Preserve native account administration visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-users-visuals
-          path: test-results/**/design-admin-users-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve public policy channel and playlist visuals separately
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: public-channel-playlist-policy-visuals
-          path: test-results/**/design-policy-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve native TV administration visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-tv-visuals
-          path: test-results/**/design-admin-tv-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve native video administration visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-videos-visuals
-          path: test-results/**/design-admin-videos-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve Studio Content pagination visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-content-pagination-visuals
-          path: |
-            test-results/**/design-studio-content-page2-*.png
-            test-results/**/design-studio-content-controls-*.png
+            test-results/**/*.png
+            test-results/**/*.json
+            test-results-studio-clips/**/*.png
+            test-results-studio-clips/**/*.json
           if-no-files-found: error
-          retention-days: 7
-
-      - name: Preserve consolidated advertising recovery visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: advertising-navigation-visuals
-          path: test-results/**/design-advertising-*.png
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Preserve direct advertiser and campaign visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: direct-campaign-workspace-visuals
-          path: test-results/**/design-direct-*.png
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Preserve Advertising editor visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-advertising-editor-visuals
-          path: test-results/**/advertising-editor-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve long-content MediaCard visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: media-card-long-content-visuals
-          path: test-results/**/design-media-card-long-*.png
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Preserve native video advertising visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: admin-video-ads-visuals
-          path: test-results/**/design-admin-video-ads-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve Viewer account session recovery visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: account-session-recovery-visuals
-          path: test-results/**/design-account-session-recovery-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve account privacy recovery visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: account-privacy-recovery-visuals
-          path: test-results/**/design-account-privacy-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve creator finance account-scope recovery visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: creator-finance-account-scope-visuals
-          path: test-results/**/design-creator-finance-scope-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve whole-account scope recovery visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: account-workspace-scope-visuals
-          path: test-results/**/design-account-workspace-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve product continuation visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: product-continuation-visuals
-          path: |
-            test-results/**/kids-*.png
-            test-results/**/hero-*.png
-            test-results/**/search-*.png
-            test-results/**/movie-*.png
-            test-results/**/series-*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve Product Controls original mobile visuals
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: product-controls-mobile-visuals
-          path: |
-            test-results/**/taxonomy-en-mobile.png
-            test-results/**/taxonomy-ar-mobile.png
-            test-results/**/regions-en-mobile.png
-            test-results/**/regions-ar-mobile.png
-          if-no-files-found: error
-          retention-days: 7
-
-      # These labs have dedicated opt-in configs; they are not run by the ordinary
-      # acceptance command. Retain outputs when an explicit laboratory run supplies them.
-      - name: Preserve explicit synthetic upload measurements
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-upload-measurements
-          path: test-results/upload-transport/**/upload-transport-runtime.json
-          if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
