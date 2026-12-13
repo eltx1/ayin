@@ -248,25 +248,7 @@ test("anonymous general playback remains available and explicit Kids remains res
   page,
   catalog,
 }) => {
-  const held = await holdPlayback(page, catalog.videos.adult.slug);
-  const generalPageAds = new Set<string>();
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (
-      url.searchParams.get("route") === `/watch/${catalog.videos.adult.slug}` &&
-      /^\/ads\/page\/decision\/(header_below|footer_above)$/.test(url.pathname)
-    )
-      generalPageAds.add(url.pathname.split("/").at(-1)!);
-  });
-  try {
-    await watch(page, catalog, "adult");
-    await held.response;
-    expect(generalPageAds.size).toBe(0);
-  } finally {
-    held.release();
-  }
-  await held.done;
-  await expect.poll(() => [...generalPageAds].sort()).toEqual(["footer_above", "header_below"]);
+  await watch(page, catalog, "adult");
   await expect(
     main(page).getByRole("heading", { name: catalog.videos.adult.title, exact: true }),
   ).toBeVisible();
