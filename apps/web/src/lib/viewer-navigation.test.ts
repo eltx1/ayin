@@ -36,7 +36,6 @@ describe("viewer information architecture", () => {
       "/series",
       "/creators",
       "/clips",
-      "/kids",
     ]);
   });
 
@@ -65,6 +64,17 @@ describe("viewer information architecture", () => {
     expect(model.primary.map((entry) => entry.href)).toEqual(["/browse"]);
   });
 
+  it("ignores stale Kids entries regardless of the old flag, alias, locale or query", () => {
+    const model = buildViewerNavigation(flags, [
+      item("kids", "/custom"),
+      item("custom", "/ar/kids?source=old"),
+      item("old-child", "/kids/old"),
+      { ...item("old-flag", "/legacy"), featureFlag: "navigation.kids" },
+      item("movies", "/movies"),
+    ]);
+    expect(model.browse.map(({ href }) => href)).toEqual(["/movies"]);
+  });
+
   it("bounds primary choices, rejects unsafe URLs and avoids a self-only Browse loop", () => {
     const model = buildViewerNavigation(flags, [
       ...fallbackProductNavigation,
@@ -74,7 +84,7 @@ describe("viewer information architecture", () => {
       item("control", "/\nelsewhere.test/path"),
     ]);
     expect(model.primary).toHaveLength(5);
-    expect(model.browse).toHaveLength(5);
+    expect(model.browse).toHaveLength(4);
     expect(buildViewerNavigation(flags, [item("hub", "/browse")])).toEqual({
       primary: [],
       browse: [],
