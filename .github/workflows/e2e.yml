@@ -18,6 +18,8 @@ jobs:
             source: 563ce64d4065bf668c1ca2dc7f5770cd2b14e20a
           - label: styles-only
             source: 210bbdbc0e57fcfc816fc255817101038b6aedb6
+          - label: full-ux
+            source: 8c1c2c57715131761b29a92f98955d7d9e64d442
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -79,6 +81,17 @@ jobs:
       - name: Render real Studio overview and Clips controls
         if: always() && !cancelled()
         run: pnpm exec playwright test tests/e2e/studio-overview.acceptance.spec.ts tests/e2e/clips-layout.acceptance.spec.ts --workers=1 --output=test-results-studio-clips
+      - name: Render localized Home discovery through original fixture
+        if: always() && !cancelled()
+        run: pnpm exec playwright test --config playwright.home-discovery.config.ts
+      - name: Verify decoded playback and capture native Watch controls
+        if: always() && !cancelled()
+        env:
+          NEXT_PUBLIC_MEDIA_BASE_URL: http://127.0.0.1:3000
+        run: |
+          ffmpeg -version
+          pnpm --filter @ayin/web build
+          pnpm exec playwright test --config playwright.player-localization.config.ts --grep 'native frames, keyboard' --workers=1
       - name: Preserve synthetic fixture screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,5 +102,7 @@ jobs:
             test-results/**/*.json
             test-results-studio-clips/**/*.png
             test-results-studio-clips/**/*.json
+            test-results-home-discovery/**/home-*.png
+            test-results-player-localization/**/player-*-decoded-keyboard.png
           if-no-files-found: error
           retention-days: 3
