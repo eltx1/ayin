@@ -65,10 +65,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 1a99c05b641ee50f2bbdc81cc6cae61057824082
+          ref: c79dbded79de336b58e37892f629043127a1d435
           persist-credentials: false
       - name: Verify immutable candidate
-        run: test "$(git rev-parse HEAD)" = "1a99c05b641ee50f2bbdc81cc6cae61057824082"
+        run: test "$(git rev-parse HEAD)" = "c79dbded79de336b58e37892f629043127a1d435"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
