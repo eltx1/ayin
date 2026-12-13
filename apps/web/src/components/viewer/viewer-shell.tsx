@@ -91,7 +91,10 @@ function ViewerChrome({ children }: { children: ReactNode }) {
   const createHref = identity ? "/upload" : "/register";
   const device = controls?.deviceVisibility;
   // The search page has its own prominent search field; one search box per page.
-  const onSearchPage = isNavigationCurrent(usePathname(), "/search");
+  const pathname = usePathname();
+  const onSearchPage = isNavigationCurrent(pathname, "/search");
+  // Watch owns these slots: only the current playback response can authorize outside-player ads.
+  const watchOwnsPageAds = pathname !== null && navigationPath(pathname).startsWith("/watch/");
 
   return (
     <TvFocusScope className={styles.shell}>
@@ -216,10 +219,10 @@ function ViewerChrome({ children }: { children: ReactNode }) {
         </div>
       ) : null}
       <div className={styles.content} id="ayin-content" tabIndex={-1}>
-        <PageAdSlot placementKey="header_below" />
+        {!watchOwnsPageAds ? <PageAdSlot placementKey="header_below" /> : null}
         {children}
-        <PageAdSlot placementKey="footer_above" />
-        <PageAdSlot placementKey="mobile_anchor" variant="anchor" />
+        {!watchOwnsPageAds ? <PageAdSlot placementKey="footer_above" /> : null}
+        {!watchOwnsPageAds ? <PageAdSlot placementKey="mobile_anchor" variant="anchor" /> : null}
       </div>
       <footer className={`${footerStyles.footer} ${styles.footer}`}>
         <div className={footerStyles.identity}>

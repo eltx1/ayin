@@ -4,7 +4,8 @@
   padding: 1.5rem var(--page-gutter) calc(5rem + var(--ayin-safe-bottom));
 }
 .audience {
-  min-width: 0;
+  /* Keep header and footer ad geometry unchanged while sharing the Watch audience boundary. */
+  display: contents;
 }
 .audience[hidden] {
   display: none;

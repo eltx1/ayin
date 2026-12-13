@@ -627,6 +627,7 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
     .fill("Independent series candidate");
   await page.getByRole("link", { name: "Advertising", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Leave page", exact: true }).click();
+  await page.getByRole("link", { name: "Open advanced tools", exact: true }).click();
   await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
   const panel = page.getByRole("tabpanel");
   await panel.getByRole("button", { name: "New campaign", exact: true }).click();
@@ -653,7 +654,7 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
   await page.getByRole("dialog").getByRole("button", { name: "Leave page", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/video-ads/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/admin\/advertising/);
+  await expect(page).toHaveURL(/\/admin\/advertising(?:[?#]|$)/);
   await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
   await panel.getByRole("button", { name: "Read current records", exact: true }).click();
   await expect(
@@ -663,6 +664,8 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
     ),
   ).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Campaign name", exact: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/advertising\/manager(?:[?#]|$)/);
   await page.goBack();
   await review(page);
   await expect(series.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(
@@ -700,6 +703,7 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
   await expect(series.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("");
   await expect(page.getByRole("region", { name: "Catalog draft recovery" })).toHaveCount(0);
   await page.getByRole("link", { name: "Advertising", exact: true }).click();
+  await page.getByRole("link", { name: "Open advanced tools", exact: true }).click();
   await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
   await panel.getByRole("button", { name: "Read current records", exact: true }).click();
   await expect(

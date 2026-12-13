@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionLink } from "@/components/ui/design-system";
 import { PageAdSlot } from "@/components/ads/page-ad-slot";
-import { suppressPageAds } from "@/lib/page-ad-suppression";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import {
   AnalyticsAyinPlayer,
@@ -219,16 +218,18 @@ export function WatchClient({ slug, explicitKids }: { slug: string; explicitKids
         <p role="status">{t("common.loading")}</p>
       </main>
     );
+  const allowPageAds = !explicitKids && !current.data.viewer.isKids;
   return (
-    <main className={styles.page}>
-      <div
-        className={styles.audience}
-        data-private-viewer-state
-        data-watch-video-id={current.data.video.id}
-        data-watch-autoplay={current.autoPlay ?? true}
-        key={key}
-        ref={root}
-      >
+    <div
+      className={styles.audience}
+      data-private-viewer-state
+      data-watch-video-id={current.data.video.id}
+      data-watch-autoplay={current.autoPlay ?? true}
+      key={key}
+      ref={root}
+    >
+      {allowPageAds ? <PageAdSlot placementKey="header_below" /> : null}
+      <main className={styles.page}>
         <WatchContent
           data={current.data}
           explicitKids={explicitKids}
@@ -239,8 +240,10 @@ export function WatchClient({ slug, explicitKids }: { slug: string; explicitKids
           onPlaybackReleaseReady={onPlaybackReleaseReady}
           onPositionAuthorityReady={onPositionAuthorityReady}
         />
-      </div>
-    </main>
+      </main>
+      {allowPageAds ? <PageAdSlot placementKey="footer_above" /> : null}
+      {allowPageAds ? <PageAdSlot placementKey="mobile_anchor" variant="anchor" /> : null}
+    </div>
   );
 }
 
@@ -265,8 +268,6 @@ export function WatchContent({
 }) {
   const { locale, t } = useI18n();
   const kidsMode = explicitKids || data.viewer.isKids;
-  // Site-wide slots (under the header, above the footer) also stay off for a kids profile.
-  useEffect(() => (kidsMode ? suppressPageAds() : undefined), [kidsMode]);
   const seriesContext =
     !kidsMode && data.detail.contentType === "SERIES_EPISODE" ? data.detail.seriesContext : null;
   const catalogText = (
