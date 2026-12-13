@@ -113,7 +113,8 @@ test("Retired Kids hub is localized and the protected discovery API remains fail
     await expect
       .poll(() =>
         page.evaluate(
-          () => document.documentElement.scrollWidth <= window.document.documentElement.clientWidth + 1,
+          () =>
+            document.documentElement.scrollWidth <= window.document.documentElement.clientWidth + 1,
         ),
       )
       .toBe(true);
