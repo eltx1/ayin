@@ -39,10 +39,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: de9d82de658369f7292d99402d9aa615357ce3d8
+          ref: b8e7dc40562c13b72b03ffddfc7b7ece3abef03c
           persist-credentials: false
       - name: Assert exact combined candidate
-        run: test "$(git rev-parse HEAD)" = "de9d82de658369f7292d99402d9aa615357ce3d8"
+        run: test "$(git rev-parse HEAD)" = "b8e7dc40562c13b72b03ffddfc7b7ece3abef03c"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -63,14 +63,14 @@ jobs:
           pnpm db:seed
       - name: Build release candidate
         run: pnpm build
-      - name: Validate real Kids retirement entry and serving geometry
+      - name: Validate original mobile MFA and Clips report failures
         run: |
-          pnpm exec playwright test tests/e2e/kids-viewer.acceptance.spec.ts tests/e2e/admin-ad-manager.acceptance.spec.ts --grep 'Retired Kids hub|a serving slot holds' --workers=1
+          pnpm exec playwright test tests/e2e/admin-mfa.acceptance.spec.ts tests/e2e/clips-experience.acceptance.spec.ts --grep 'expires an enabled MFA challenge on mobile resume|Clips details submits one real authenticated report' --workers=1
       - name: Preserve synthetic browser screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ayin-two-ui-synthetic-fixtures
+          name: ayin-mfa-clips-focused-synthetic-evidence
           path: test-results
           if-no-files-found: ignore
           retention-days: 3
