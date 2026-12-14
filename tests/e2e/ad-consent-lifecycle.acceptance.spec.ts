@@ -31,6 +31,9 @@ interface Harness {
   holdGpt(value: boolean): void;
   flushGpt(): void;
   gptRender(index: number): void;
+  holdBeforeStart(): void;
+  startAd(index: number): void;
+  noFill(index: number): void;
   completeAd(index: number): void;
   lateAd(index: number): void;
   lateHls(): void;
@@ -471,4 +474,90 @@ test("a revoked house creative is hidden immediately and cannot navigate or reco
   expect(revoked).toEqual({ display: "none", allowed: false });
   expect(events.filter((event) => event.eventType === "CLICK")).toHaveLength(0);
   expect(reads.external).toBe(0);
+});
+
+test("a pending VAST request and repeated no-fill never pause or restart the film", async ({
+  page,
+}) => {
+  const { events } = await setup(page);
+  await page.evaluate(() => {
+    window.consentHarness.holdBeforeStart();
+    window.consentHarness.render("video");
+  });
+  const video = page.locator("video").first();
+  await expect.poll(async () => (await stats(page)).imaStarts).toBe(1);
+  const before = await stats(page);
+  await expect(video).toHaveJSProperty("paused", false);
+  await expect(page.locator("[data-ayin-ad-container]")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveAttribute("data-ayin-web-ad-active", "true");
+  await page.evaluate(() => window.consentHarness.noFill(0));
+  await expect.poll(() => events.filter((event) => event.eventType === "ERROR").length).toBe(1);
+  await video.evaluate((element) => {
+    element.currentTime = 51;
+    element.dispatchEvent(new Event("timeupdate"));
+  });
+  await expect.poll(async () => (await stats(page)).imaStarts).toBe(2);
+  await page.evaluate(() => window.consentHarness.noFill(1));
+  await expect.poll(() => events.filter((event) => event.eventType === "ERROR").length).toBe(2);
+  await expect(video).toHaveJSProperty("currentTime", 51);
+  await expect(video).toHaveJSProperty("paused", false);
+  expect((await stats(page)).pauseCalls).toBe(before.pauseCalls);
+  expect((await stats(page)).playCalls).toBe(before.playCalls);
+});
+
+test("a late creative takes over only on STARTED and returns the same content position", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.evaluate(() => {
+    window.consentHarness.holdBeforeStart();
+    window.consentHarness.render("video");
+  });
+  await expect.poll(async () => (await stats(page)).imaStarts).toBe(1);
+  const video = page.locator("video").first();
+  await expect(video).toHaveJSProperty("paused", false);
+  await video.evaluate((element) => {
+    element.currentTime = 4.25;
+  });
+  await page.evaluate(() => window.consentHarness.startAd(0));
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(page.locator("[data-ayin-ad-container]")).toBeVisible();
+  await page.evaluate(() => window.consentHarness.completeAd(0));
+  await expect(video).toHaveJSProperty("paused", false);
+  await expect(video).toHaveJSProperty("currentTime", 4.25);
+  await expect(page.locator("[data-ayin-ad-container]")).toBeHidden();
+});
+
+test("a user pause cancels pending demand and fences late start and resume", async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => {
+    window.consentHarness.holdBeforeStart();
+    window.consentHarness.render("video");
+  });
+  await expect.poll(async () => (await stats(page)).imaStarts).toBe(1);
+  const video = page.locator("video").first();
+  const plays = (await stats(page)).playCalls;
+  await video.evaluate((element) => element.pause());
+  await page.evaluate(() => window.consentHarness.lateAd(0));
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(page.locator("[data-ayin-ad-container]")).toBeHidden();
+  expect((await stats(page)).playCalls).toBe(plays);
+});
+
+test("a paused seek across a midroll cue does not request or start an ad", async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => window.consentHarness.render("video"));
+  await expect.poll(async () => (await stats(page)).imaStarts).toBe(1);
+  const video = page.locator("video").first();
+  await page.evaluate(() => window.consentHarness.completeAd(0));
+  await expect(video).toHaveJSProperty("paused", false);
+  await video.evaluate((element) => {
+    element.pause();
+    element.currentTime = 51;
+    element.dispatchEvent(new Event("timeupdate"));
+  });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect((await stats(page)).imaStarts).toBe(1);
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(video).toHaveJSProperty("currentTime", 51);
 });

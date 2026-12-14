@@ -33,6 +33,7 @@ import {
   type AyinPlayerUpNext,
   noopPlayerAnalytics,
 } from "@/lib/ayin-player";
+import { monitorVodStalls, playWithAutoplayFallback } from "@/lib/vod-playback";
 import { type PlayerProgressPolicy } from "@/lib/player-progress";
 import type { AdBreakKey } from "@/lib/video-ad-schedule";
 import { useWatchProgress, type PlayerProgressIdentity } from "./use-watch-progress";
@@ -98,7 +99,7 @@ export function AyinPlayer({
   className,
   footer,
 }: AyinPlayerProps) {
-  const { locale, direction, formatNumber } = useI18n();
+  const { locale, direction, formatNumber, t: translate } = useI18n();
   const t = (key: PlayerTranslationKey, values?: TranslationValues) =>
     translatePlayer(locale, key, values);
   const formatTime = (milliseconds: number) => formatPlayerTime(milliseconds, locale);
@@ -107,6 +108,7 @@ export function AyinPlayer({
   const adContainerRef = useRef<HTMLDivElement | null>(null);
   const adaptiveSessionRef = useRef<AyinAdaptivePlaybackSession | null>(null);
   const fallbackToMp4Ref = useRef<((reason: AyinHlsFailureReason) => void) | null>(null);
+  const retrySourceRef = useRef<(() => void) | null>(null);
   const fallbackUsedRef = useRef(false);
   const protocolRef = useRef<"HLS" | "MP4">("MP4");
   const adActiveRef = useRef(adMode.active);
@@ -218,7 +220,39 @@ export function AyinPlayer({
       }
     };
 
+    let requested = false;
+    const canStart = () => !cancelled && !video.dataset.ayinAdContentIntent && !adActiveRef.current;
+    const ready = () => {
+      onPlaybackReady?.();
+      if (requested) return;
+      requested = true;
+      // Let the owner's media listeners attach and React retire a strict-mode
+      // probe before starting the decoder. No network or ad decision to await.
+      if (autoPlay)
+        queueMicrotask(() => {
+          if (canStart() && video.paused && !video.ended && !video.error)
+            void playWithAutoplayFallback(video, canStart);
+        });
+    };
+    const reloadMp4 = () => {
+      if (!canStart() || protocolRef.current !== "MP4") return;
+      const position = video.currentTime;
+      setError(null);
+      video.load();
+      // Setting the default playback start position before metadata avoids a
+      // delayed play callback undoing the viewer's next pause or seek.
+      if (Number.isFinite(position) && position > 0) {
+        try {
+          video.currentTime = position;
+        } catch {
+          /* Unseekable source. */
+        }
+      }
+      void playWithAutoplayFallback(video, canStart);
+    };
+    retrySourceRef.current = reloadMp4;
     const release = () => {
+      retrySourceRef.current = null;
       cancelled = true;
       sourceLifetime.abort();
       clearStartupTimer();
@@ -269,12 +303,20 @@ export function AyinPlayer({
           });
         }
       };
-      video.addEventListener("loadedmetadata", restore, { once: true });
+      video.addEventListener("loadedmetadata", restore, {
+        once: true,
+        signal: sourceLifetime.signal,
+      });
       video.src = sourceUrl;
       video.load();
-      onPlaybackReady?.();
+      ready();
     };
     fallbackToMp4Ref.current = fallbackToMp4;
+    monitorVodStalls(video, sourceLifetime.signal, () => {
+      if (!canStart()) return;
+      if (protocolRef.current === "HLS") fallbackToMp4("NETWORK");
+      else reloadMp4();
+    });
 
     if (!adaptiveSourceUrl) {
       protocolRef.current = "MP4";
@@ -287,7 +329,7 @@ export function AyinPlayer({
         // Keep that native failure visible without reloading or repeating telemetry.
         setError("player.sourceError");
       }
-      onPlaybackReady?.();
+      ready();
       return () => {
         release();
         onPlaybackReleaseReady?.(null);
@@ -308,7 +350,7 @@ export function AyinPlayer({
         onReady: () => {
           if (cancelled || fallbackUsedRef.current) return;
           clearStartupTimer();
-          onPlaybackReady?.();
+          ready();
         },
         onQualities: (available) => {
           if (!cancelled && !fallbackUsedRef.current) setQualities(available);
@@ -353,7 +395,15 @@ export function AyinPlayer({
       release();
       onPlaybackReleaseReady?.(null);
     };
-  }, [adaptiveSourceUrl, analytics, onPlaybackReady, onPlaybackReleaseReady, sourceUrl, videoId]);
+  }, [
+    adaptiveSourceUrl,
+    analytics,
+    autoPlay,
+    onPlaybackReady,
+    onPlaybackReleaseReady,
+    sourceUrl,
+    videoId,
+  ]);
 
   const { applyResume, markUserSeek, markUserPlay, isPositionAuthoritative, persist } =
     useWatchProgress({
@@ -393,7 +443,7 @@ export function AyinPlayer({
     if (!video || (adMode.active && adMode.controlsLocked !== false)) return;
     if (video.paused) {
       markUserPlay();
-      await video.play();
+      await video.play().catch(() => undefined);
     } else video.pause();
   }, [adMode.active, adMode.controlsLocked, markUserPlay]);
 
@@ -575,7 +625,6 @@ export function AyinPlayer({
           tabIndex={0}
         >
           <video
-            autoPlay={autoPlay}
             className={styles.video}
             data-selected-caption-id={selectedCaptionId ?? ""}
             key={videoId}
@@ -613,6 +662,7 @@ export function AyinPlayer({
             onPause={() => {
               notifyNativePlaybackState("paused");
               setPlaying(false);
+              if (videoRef.current?.dataset.ayinAdContentIntent) return;
               if (suppressPauseTelemetryRef.current) {
                 suppressPauseTelemetryRef.current = false;
                 return;
@@ -621,7 +671,6 @@ export function AyinPlayer({
               void persist(true);
             }}
             onPlay={() => {
-              notifyNativePlaybackState("playing");
               bufferingRef.current = false;
               setPlaying(true);
               if (suppressNextPlayTelemetryRef.current) {
@@ -636,7 +685,10 @@ export function AyinPlayer({
               }
               analytics.emit({ type: "play", videoId });
             }}
-            onPlaying={() => {
+            onPlaying={(event) => {
+              if (event.currentTarget.paused || event.currentTarget.dataset.ayinAdContentIntent)
+                return;
+              notifyNativePlaybackState("playing");
               bufferingRef.current = false;
               const startupStartedAt = startupStartedAtRef.current;
               if (startupReportedForRef.current !== videoId && startupStartedAt !== null) {
@@ -682,6 +734,7 @@ export function AyinPlayer({
             data-ayin-ad-container="true"
             ref={adContainerRef}
             aria-hidden={!adMode.active}
+            inert={!adMode.active}
           >
             {adMode.active ? <span>{adMode.label ?? t("player.advertisement")}</span> : null}
           </div>
@@ -817,6 +870,7 @@ export function AyinPlayer({
               className={styles.iconButton}
               data-tv-focusable="true"
               data-tv-focus-id={`player-mute-${videoId}`}
+              disabled={locked}
               onClick={toggleMute}
               title={t(muted ? "player.unmuteShortcut" : "player.muteShortcut")}
               type="button"
@@ -893,6 +947,7 @@ export function AyinPlayer({
                 setRate(next);
                 if (videoRef.current) videoRef.current.playbackRate = next;
               }}
+              disabled={locked}
               title={t("player.speed")}
               value={rate}
             >
@@ -953,6 +1008,7 @@ export function AyinPlayer({
               className={`${styles.iconButton} ${styles.pipButton}`}
               data-tv-focusable="true"
               data-tv-focus-id={`player-pip-${videoId}`}
+              disabled={locked}
               onClick={() => void togglePip().catch(() => undefined)}
               title={t("player.pip")}
               type="button"
@@ -1002,6 +1058,9 @@ export function AyinPlayer({
         {error ? (
           <div className={styles.error} role="alert">
             {t(error)}
+            <button type="button" onClick={() => retrySourceRef.current?.()}>
+              {translate("common.retry")}
+            </button>
           </div>
         ) : null}
         {upNext ? (

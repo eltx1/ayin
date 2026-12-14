@@ -234,13 +234,36 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 700px) {
   .art {
-    border-radius: 10px;
+    border-radius: 9px;
   }
-
-  .copy strong {
-    font-size: 0.92rem;
+  .copy {
+    gap: 0.12rem;
+    padding: 0.36rem 0.05rem 0;
+  }
+  .copy strong,
+  :global(html[lang="ar"]) .copy strong {
+    font-size: 0.84rem;
+    line-height: 1.42;
+    min-block-size: 0;
+  }
+  :global(html[dir="rtl"]) .copy .meta {
+    text-align: right;
+  }
+  :global(html[dir="ltr"]) .copy .meta {
+    text-align: left;
+  }
+  .meta,
+  .kicker {
+    font-size: 0.73rem;
+  }
+  .badge {
+    font-size: 0.66rem;
+    padding: 0.14rem 0.28rem;
+    inset-block-end: 0.3rem;
+    inset-inline-end: 0.3rem;
+    border-radius: 4px;
   }
 }
 

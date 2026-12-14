@@ -85,7 +85,9 @@ function contentVideo(frame: HTMLElement): HTMLVideoElement | null {
 
 function adShowing(frame: HTMLElement): boolean {
   const container = frame.querySelector<HTMLElement>("[data-ayin-ad-container]");
-  return Boolean(container && window.getComputedStyle(container).display !== "none");
+  return Boolean(
+    container && !container.hidden && container.getAttribute("aria-hidden") === "false",
+  );
 }
 
 /**
@@ -123,6 +125,9 @@ export function UpNextOverlay({
       const element = event.target;
       if (!(element instanceof HTMLVideoElement) || element.closest("[data-ayin-ad-container]"))
         return;
+      showNext();
+    };
+    const showNext = () => {
       window.clearInterval(poll);
       // Let a post-roll start (and finish) before the end screen appears.
       poll = window.setInterval(() => {
@@ -142,10 +147,31 @@ export function UpNextOverlay({
       if (element instanceof HTMLVideoElement && !element.closest("[data-ayin-ad-container]"))
         hide();
     };
+    // A post-roll may become ready after the end screen was shown. Suspend
+    // its countdown only for a real break, never while waiting for VAST.
+    const observer = new MutationObserver((records) => {
+      if (
+        !records.some(
+          ({ target }) =>
+            target instanceof HTMLElement && target.hasAttribute("data-ayin-ad-container"),
+        )
+      )
+        return;
+      const video = contentVideo(root);
+      if (!video?.ended) return;
+      if (adShowing(root)) hide();
+      else showNext();
+    });
+    observer.observe(root, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["aria-hidden", "hidden"],
+    });
     root.addEventListener("ended", onEnded, true);
     root.addEventListener("play", onPlay, true);
     root.addEventListener("seeking", onPlay, true);
     return () => {
+      observer.disconnect();
       window.clearInterval(poll);
       root.removeEventListener("ended", onEnded, true);
       root.removeEventListener("play", onPlay, true);

@@ -193,8 +193,17 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1100px) {
+  .page {
+    padding-top: 0;
+  }
   .playerFrame {
-    max-height: 75dvh;
+    border-radius: 0;
+  }
+  .playerFrame :global([data-player-stage]):not(:fullscreen *) {
+    width: 100%;
+    max-height: calc(100dvh - var(--ayin-shell-top, 56px) - var(--ayin-shell-bottom, 58px) - 2px);
   }
 }
 @media (max-width: 650px) {
@@ -208,11 +217,18 @@
     border-radius: 0;
   }
   .details {
-    padding-top: 1rem;
+    padding-top: 0.7rem;
   }
   .details h1 {
-    font-size: 1.2rem;
-    line-height: 1.55;
+    font-size: 1.05rem;
+    line-height: 1.45;
+  }
+  .avatar {
+    flex-basis: 34px;
+    height: 34px;
+  }
+  .watchLayout {
+    gap: 0.85rem;
   }
   .creatorBar {
     gap: 0.85rem;

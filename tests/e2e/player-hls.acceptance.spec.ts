@@ -466,7 +466,7 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await expect(page.locator("video:visible")).toHaveCount(1);
   });
 
-  for (const breakMode of ["PRE_ROLL", "MID_ROLL", "POST_ROLL", "PAUSED_MID_ROLL"] as const) {
+  for (const breakMode of ["PRE_ROLL", "MID_ROLL", "POST_ROLL"] as const) {
     test(`Watch focus during active ${breakMode} preserves content intent and destroys the old ad`, async ({
       page,
     }) => {
@@ -478,7 +478,6 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
       if (breakMode !== "PRE_ROLL") {
         await expect.poll(async () => (await harnessState(page)).playCalls).toBeGreaterThan(0);
         await page.locator("video:visible").evaluate((video: HTMLVideoElement, mode) => {
-          if (mode === "PAUSED_MID_ROLL") video.pause();
           if (mode === "POST_ROLL") {
             video.pause();
             Object.defineProperty(video, "ended", { configurable: true, value: true });
@@ -561,7 +560,10 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
       await mockPreroll(page, fixture);
       await page.goto(`/watch/${fixture.slug}`, { waitUntil: "domcontentloaded" });
       await expect(page.locator(`script[src="${sdkUrl}"]`)).toHaveCount(1);
-      await expect(page.locator("video:visible")).toHaveAttribute(
+      const initialPlays = (await harnessState(page)).playCalls;
+      expect(initialPlays).toBeGreaterThan(0);
+      await expect(page.locator("video:visible")).toHaveJSProperty("paused", false);
+      await expect(page.locator("video:visible")).not.toHaveAttribute(
         "data-ayin-ad-content-intent",
         "playing",
       );
@@ -589,18 +591,20 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
         () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
       );
       expect((await harnessState(page)).imaStarted).toBe(0);
-      expect((await harnessState(page)).playCalls).toBe(0);
+      expect((await harnessState(page)).playCalls).toBe(initialPlays);
       await expect(page.locator("video:visible")).toHaveCount(0);
       await mockNoAds(page, fixture.id);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect.poll(async () => (await harnessState(page)).playCalls).toBeGreaterThan(0);
+      await expect
+        .poll(async () => (await harnessState(page)).playCalls)
+        .toBeGreaterThan(initialPlays);
       expect((await harnessState(page)).imaStarted).toBe(0);
     } finally {
       release();
     }
   });
 
-  test("Watch preserves restored unmuted intent when a failed preroll remains eligible", async ({
+  test("Watch preserves restored muted intent when a failed preroll remains eligible", async ({
     page,
   }) => {
     await installMediaHarness(page, { ima: true, errorImaStart: 1 });
@@ -608,15 +612,15 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await page.goto(`/watch/${fixture.slug}`);
     await expect.poll(async () => (await harnessState(page)).imaStarted).toBe(1);
     await expect.poll(async () => (await harnessState(page)).playCalls).toBeGreaterThan(0);
-    expect((await harnessState(page)).imaMuted).toEqual([true]);
+    expect((await harnessState(page)).imaMuted).toEqual([false]);
     await expect
       .poll(() => page.locator("video:visible").evaluate((video: HTMLVideoElement) => video.muted))
-      .toBe(true);
+      .toBe(false);
     await page.locator('[data-player-stage="true"]:visible').focus();
     await page.keyboard.press("m");
     await expect
       .poll(() => page.locator("video:visible").evaluate((video: HTMLVideoElement) => video.muted))
-      .toBe(false);
+      .toBe(true);
     const priorPlayCalls = (await harnessState(page)).playCalls;
     await page.evaluate(() => {
       window.dispatchEvent(new Event("blur"));
@@ -626,10 +630,10 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await expect
       .poll(async () => (await harnessState(page)).playCalls)
       .toBeGreaterThan(priorPlayCalls);
-    expect((await harnessState(page)).imaMuted).toEqual([true, false]);
+    expect((await harnessState(page)).imaMuted).toEqual([false, true]);
     await expect
       .poll(() => page.locator("video:visible").evaluate((video: HTMLVideoElement) => video.muted))
-      .toBe(false);
+      .toBe(true);
   });
 
   test("Watch does not request completed preroll or midroll again after current-viewer revalidation", async ({
@@ -675,7 +679,8 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await mockPreroll(page, fixture);
     await page.goto(`/watch/${fixture.slug}`);
     await expect.poll(async () => (await harnessState(page)).imaCompleted).toBe(1);
-    expect((await harnessState(page)).playCalls).toBe(0);
+    expect((await harnessState(page)).playCalls).toBe(1);
+    await expect(page.locator("video:visible")).toHaveJSProperty("paused", true);
     await expect(page.locator("video:visible")).toHaveAttribute(
       "data-ayin-ad-content-intent",
       "playing",
@@ -1052,7 +1057,7 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await expect.poll(async () => (await state()).destroyed).toBe(2);
   });
 
-  test("mobile preroll preserves the user-gesture gate with HLS", async ({ browser }) => {
+  test("mobile HLS autoplays without an extra gesture gate for preroll", async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       userAgent:
@@ -1065,11 +1070,9 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
     await mockPreroll(page, fixture);
     await page.goto(`/watch/${fixture.slug}`);
 
-    const start = page.locator('button[aria-label="Play video"][data-tv-focusable="true"]');
-    await expect(start).toBeVisible();
-    await expect(start).toBeEnabled();
-    expect((await harnessState(page)).imaStarted).toBe(0);
-    await start.click();
+    await expect(
+      page.locator('button[aria-label="Play video"][data-tv-focusable="true"]'),
+    ).toHaveCount(0);
     await expect.poll(async () => (await harnessState(page)).imaStarted).toBe(1);
     await expect.poll(async () => (await harnessState(page)).playCalls).toBeGreaterThan(0);
     await expect(page.locator("video:visible")).toHaveAttribute("playsinline", "");

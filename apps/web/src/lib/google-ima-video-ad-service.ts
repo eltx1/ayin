@@ -14,6 +14,8 @@ import { fillVastRequestMacros } from "./vast-request-macros";
 
 const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
 const IMA_SDK_TIMEOUT_MS = 10_000;
+const IMA_REQUEST_TIMEOUT_MS = 10_000;
+const IMA_STALL_TIMEOUT_MS = 15_000;
 
 interface ImaAdsRequest {
   adTagUrl: string;
@@ -29,6 +31,7 @@ interface ImaAdsManager {
   addEventListener(type: string, listener: (event: unknown) => void): void;
   init(width: number, height: number, viewMode: string): void;
   start(): void;
+  setVolume?(volume: number): void;
   destroy(): void;
 }
 
@@ -41,17 +44,19 @@ interface ImaAdsLoader {
 }
 
 interface ImaNamespace {
-  AdDisplayContainer: new (
-    container: HTMLDivElement,
-    content: HTMLVideoElement,
-  ) => { initialize(): void };
+  settings?: { setDisableCustomPlaybackForIOS10Plus?(value: boolean): void };
+  AdDisplayContainer: new (container: HTMLDivElement) => {
+    initialize(): void;
+    destroy?(): void;
+  };
   AdsLoader: new (displayContainer: { initialize(): void }) => ImaAdsLoader;
   AdsRequest: new () => ImaAdsRequest;
   AdsManagerLoadedEvent: { Type: { ADS_MANAGER_LOADED: string } };
   AdErrorEvent: { Type: { AD_ERROR: string } };
   AdEvent: {
     Type: {
-      CONTENT_PAUSE_REQUESTED: string;
+      AD_PROGRESS?: string;
+      ALL_ADS_COMPLETED?: string;
       CONTENT_RESUME_REQUESTED: string;
       LOADED: string;
       IMPRESSION: string;
@@ -134,6 +139,7 @@ async function loadImaSdk(): Promise<ImaNamespace> {
       const script = existingScript ?? document.createElement("script");
       let timeout: number | null = window.setTimeout(() => {
         timeout = null;
+        if (!existingScript) script.remove();
         reject(new ImaRuntimeError("IMA_SDK_LOAD_TIMEOUT"));
       }, IMA_SDK_TIMEOUT_MS);
       const clear = () => {
@@ -154,6 +160,7 @@ async function loadImaSdk(): Promise<ImaNamespace> {
         "error",
         () => {
           clear();
+          if (!existingScript) script.remove();
           reject(new ImaRuntimeError("IMA_SDK_LOAD_FAILED"));
         },
         { once: true },
@@ -175,7 +182,7 @@ async function loadImaSdk(): Promise<ImaNamespace> {
 export class GoogleImaVideoAdService implements VideoAdService {
   private container: HTMLDivElement | null = null;
   private contentVideo: HTMLVideoElement | null = null;
-  private displayContainer: { initialize(): void } | null = null;
+  private displayContainer: { initialize(): void; destroy?(): void } | null = null;
   private adsLoader: ImaAdsLoader | null = null;
   private adsManager: ImaAdsManager | null = null;
   private ima: ImaNamespace | null = null;
@@ -261,10 +268,14 @@ export class GoogleImaVideoAdService implements VideoAdService {
     callbacks.onEvent("REQUEST");
     return new Promise<void>((resolve) => {
       let settled = false;
+      let started = false;
+      let watchdog: number | undefined;
+      let previousTime = -1;
       let manager: ImaAdsManager | null = null;
       const finish = () => {
         if (settled) return;
         settled = true;
+        window.clearTimeout(watchdog);
         signal?.removeEventListener("abort", cancel);
         loader.removeEventListener(ima.AdErrorEvent.Type.AD_ERROR, fail);
         loader.removeEventListener(ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, loaded);
@@ -284,6 +295,19 @@ export class GoogleImaVideoAdService implements VideoAdService {
         finish();
         if (!signal?.aborted) callbacks.onContentResume();
       };
+      const armDeadline = () => {
+        window.clearTimeout(watchdog);
+        watchdog = window.setTimeout(
+          () => {
+            if (settled) return;
+            // A timed-out loader may still dispatch its old request. Retire it
+            // before another cue can register listeners on the same loader.
+            fail(new ImaRuntimeError(started ? "IMA_AD_STALLED" : "IMA_REQUEST_TIMEOUT"));
+            if (this.adsLoader === loader) this.destroy();
+          },
+          started ? IMA_STALL_TIMEOUT_MS : IMA_REQUEST_TIMEOUT_MS,
+        );
+      };
       const loaded = (event: unknown) => {
         if (settled || manager) return;
         try {
@@ -295,18 +319,39 @@ export class GoogleImaVideoAdService implements VideoAdService {
           manager = nextManager;
           this.adsManager = manager;
           manager.addEventListener(ima.AdErrorEvent.Type.AD_ERROR, fail);
-          manager.addEventListener(ima.AdEvent.Type.CONTENT_PAUSE_REQUESTED, () => {
-            if (!settled) callbacks.onContentPause();
-          });
-          manager.addEventListener(ima.AdEvent.Type.CONTENT_RESUME_REQUESTED, () => {
+          const events = ima.AdEvent.Type;
+          const resume = () => {
             if (settled) return;
             finish();
             if (!signal?.aborted) callbacks.onContentResume();
+          };
+          manager.addEventListener(events.CONTENT_RESUME_REQUESTED, resume);
+          if (events.ALL_ADS_COMPLETED) manager.addEventListener(events.ALL_ADS_COMPLETED, resume);
+          // IMA may request a pause before the creative buffers, or even
+          // before a no-fill. With a separate decoder only STARTED owns a break.
+          manager.addEventListener(events.STARTED, () => {
+            if (settled) return;
+            previousTime = -1;
+            if (!started) callbacks.onContentPause();
+            if (settled) return;
+            started = true;
+            armDeadline();
+            callbacks.onEvent("START");
           });
+          if (events.AD_PROGRESS) {
+            manager.addEventListener(events.AD_PROGRESS, (event) => {
+              if (settled || !started) return;
+              const time = (event as { getAdData?(): { currentTime?: number } }).getAdData?.()
+                ?.currentTime;
+              if (typeof time === "number" && time > previousTime) {
+                previousTime = time;
+                armDeadline();
+              }
+            });
+          }
           const eventMap: Array<[string, Parameters<VideoAdCallbacks["onEvent"]>[0]]> = [
             [ima.AdEvent.Type.LOADED, "FILL"],
             [ima.AdEvent.Type.IMPRESSION, "IMPRESSION"],
-            [ima.AdEvent.Type.STARTED, "START"],
             [ima.AdEvent.Type.FIRST_QUARTILE, "QUARTILE_25"],
             [ima.AdEvent.Type.MIDPOINT, "MIDPOINT"],
             [ima.AdEvent.Type.THIRD_QUARTILE, "QUARTILE_75"],
@@ -315,7 +360,9 @@ export class GoogleImaVideoAdService implements VideoAdService {
           ];
           for (const [imaEvent, ayinEvent] of eventMap) {
             manager.addEventListener(imaEvent, () => {
-              if (!settled) callbacks.onEvent(ayinEvent);
+              if (settled) return;
+              if (started && ayinEvent !== "CLICK") armDeadline();
+              callbacks.onEvent(ayinEvent);
             });
           }
           manager.init(
@@ -323,7 +370,10 @@ export class GoogleImaVideoAdService implements VideoAdService {
             Math.max(container.clientHeight, 1),
             ima.ViewMode.NORMAL,
           );
-          if (!settled) manager.start();
+          if (!settled) {
+            manager.setVolume?.(content.muted ? 0 : content.volume);
+            manager.start();
+          }
         } catch (error) {
           fail(error);
         }
@@ -350,6 +400,7 @@ export class GoogleImaVideoAdService implements VideoAdService {
         request.nonLinearAdSlotHeight = 150;
         request.setAdWillAutoPlay(playbackIntent?.autoPlay ?? false);
         request.setAdWillPlayMuted(playbackIntent?.muted ?? content.muted);
+        armDeadline();
         loader.requestAds(request);
       } catch (error) {
         fail(error);
@@ -366,6 +417,7 @@ export class GoogleImaVideoAdService implements VideoAdService {
     this.cancelPlayback?.();
     this.adsManager?.destroy();
     this.adsLoader?.destroy();
+    this.displayContainer?.destroy?.();
     this.adsManager = null;
     this.adsLoader = null;
     this.displayContainer = null;
@@ -383,7 +435,10 @@ export class GoogleImaVideoAdService implements VideoAdService {
     this.ima = ima;
     this.container = container;
     this.contentVideo = contentVideo;
-    this.displayContainer = new ima.AdDisplayContainer(container, contentVideo);
+    // Never lend IMA the content decoder: custom playback can replace the
+    // film's src or call load() while a mobile VAST request is still pending.
+    ima.settings?.setDisableCustomPlaybackForIOS10Plus?.(true);
+    this.displayContainer = new ima.AdDisplayContainer(container);
     this.adsLoader = new ima.AdsLoader(this.displayContainer);
     this.displayContainer.initialize();
     this.initialized = true;

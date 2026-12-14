@@ -160,7 +160,28 @@
 
 @media (max-width: 700px) {
   .skeletonCards {
-    grid-auto-columns: min(72vw, 20rem);
+    grid-auto-columns: var(--mobile-rail-width);
+    gap: var(--mobile-rail-gap);
+  }
+  .skeletonRows,
+  .skeletonRow {
+    gap: 0.65rem;
+  }
+  .rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .rowBlock {
+    contain-intrinsic-size: auto 12rem;
+  }
+  .loadMoreTile {
+    gap: 0.3rem;
+    padding: 0.45rem;
+    font-size: 0.8rem;
+  }
+  .loadMoreIcon {
+    width: 1.65rem;
+    height: 1.65rem;
   }
 }
 

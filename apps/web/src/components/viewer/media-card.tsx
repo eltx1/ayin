@@ -34,7 +34,8 @@ export function MediaCard({
   tone = 1,
   variant = "poster",
 }: MediaCardProperties) {
-  const imageSizes = variant === "landscape" ? "(max-width: 720px) 72vw, 352px" : "176px";
+  const imageSizes =
+    variant === "landscape" ? "(max-width: 700px) 45vw, 352px" : "(max-width: 700px) 29vw, 176px";
 
   return (
     <Link

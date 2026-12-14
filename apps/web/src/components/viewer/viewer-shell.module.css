@@ -364,7 +364,7 @@
   .mobileNavigation {
     align-items: stretch;
     backdrop-filter: saturate(160%) blur(20px);
-    background: rgb(10 10 13 / 86%);
+    background: rgb(10 10 13 / 97%);
     border-block-start: 1px solid rgb(255 255 255 / 7%);
     display: flex;
     gap: 2px;
@@ -516,5 +516,50 @@
   .mobileTab,
   .mobileTab svg {
     transition: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .shell {
+    --shell-gutter: 0.75rem;
+    --mobile-rail-width: clamp(8.5rem, 43vw, 13rem);
+    --mobile-rail-gap: 0.55rem;
+  }
+  .topbar {
+    min-block-size: 50px;
+    padding-inline: max(12px, var(--ayin-safe-left)) max(12px, var(--ayin-safe-right));
+  }
+  .brandMark {
+    flex-basis: 30px;
+    block-size: 30px;
+    inline-size: 30px;
+    border-radius: 8px;
+  }
+  .menuButton {
+    flex-basis: 44px;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .menuButton svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .mobileNavigation {
+    padding-block: 2px calc(2px + var(--ayin-safe-bottom));
+  }
+  .mobileTab {
+    min-block-size: 48px;
+    font-size: 0.67rem;
+    gap: 1px;
+    padding: 2px;
+  }
+  .mobileTab svg {
+    block-size: 20px;
+    inline-size: 20px;
+    padding: 2px 10px;
+  }
+  .mobileTab[aria-current="page"] svg {
+    background: rgb(168 85 247 / 19%);
+    color: #e3caff;
   }
 }

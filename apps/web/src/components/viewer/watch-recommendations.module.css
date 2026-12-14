@@ -137,23 +137,34 @@
   }
 }
 @media (max-width: 650px) {
-  /* Full-width thumbnails, title underneath: the familiar mobile video feed. */
+  .heading {
+    margin-bottom: 0.5rem;
+  }
+  .heading h2 {
+    font-size: 1rem;
+  }
   .list {
-    grid-template-columns: 1fr;
-    gap: 1.4rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
   }
   .card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.6rem;
+    grid-template-columns: min(42%, 11rem) minmax(0, 1fr);
+    gap: 0.65rem;
   }
   .artwork {
-    border-radius: 12px;
+    border-radius: 8px;
   }
   .copy {
-    gap: 0.2rem;
+    gap: 0.22rem;
   }
   .copy strong {
-    font-size: 0.98rem;
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
     -webkit-line-clamp: 2;
+  }
+  .copy > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 }

@@ -97,6 +97,7 @@ function imaHarness() {
           "LOADED",
           "IMPRESSION",
           "STARTED",
+          "AD_PROGRESS",
           "FIRST_QUARTILE",
           "MIDPOINT",
           "THIRD_QUARTILE",
@@ -375,6 +376,50 @@ describe("GPT mount ownership", () => {
 });
 
 describe("IMA request ownership", () => {
+  it.each([true, false])(
+    "bounds a frozen IMA request or creative (started=%s)",
+    async (started) => {
+      vi.useFakeTimers();
+      try {
+        scriptHarness();
+        const harness = imaHarness();
+        Object.assign(window, { google: { ima: harness.ima } });
+        const { GoogleImaVideoAdService } = await import("./google-ima-video-ad-service");
+        const service = new GoogleImaVideoAdService();
+        const { container, video } = targets();
+        await service.initialize(container, video);
+        const listener = callbacks();
+        const playback = service.play("PRE_ROLL", "https://ads.invalid/synthetic", listener);
+        const manager = harness.loaders[0]!.loaded();
+        manager.emit("CONTENT_PAUSE_REQUESTED");
+        expect(listener.onContentPause).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(9_999);
+        if (started) {
+          manager.emit("STARTED");
+          vi.advanceTimersByTime(14_999);
+          manager.emit("AD_PROGRESS", { getAdData: () => ({ currentTime: 4 }) });
+          vi.advanceTimersByTime(14_999);
+          manager.emit("AD_PROGRESS", { getAdData: () => ({ currentTime: 4 }) });
+        }
+        expect(listener.onContentResume).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        await playback;
+        manager.emit("STARTED");
+        manager.emit("CONTENT_RESUME_REQUESTED");
+        expect(listener.onEvent).toHaveBeenCalledWith(
+          "ERROR",
+          started ? "IMA_AD_STALLED" : "IMA_REQUEST_TIMEOUT",
+        );
+        expect(listener.onContentPause).toHaveBeenCalledTimes(started ? 1 : 0);
+        expect(listener.onContentResume).toHaveBeenCalledTimes(1);
+        expect(manager.destroy).toHaveBeenCalledTimes(1);
+        expect(harness.loaders[0]!.destroy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("rejects overlapping breaks before a second provider request and accepts the next completed break", async () => {
     scriptHarness();
     const harness = imaHarness();
@@ -472,11 +517,12 @@ describe("IMA request ownership", () => {
     const loader = harness.loaders[0]!;
     const pendingLoaded = [...loader.listeners.get("ADS_MANAGER_LOADED")!][0]!;
     const manager = loader.loaded();
-    const pendingPause = [...manager.listeners.get("CONTENT_PAUSE_REQUESTED")!][0]!;
+    const pendingResume = [...manager.listeners.get("CONTENT_RESUME_REQUESTED")!][0]!;
     const pendingStart = [...manager.listeners.get("STARTED")!][0]!;
     service.destroy();
     pendingLoaded({ getAdsManager: vi.fn(() => manager) });
-    pendingPause({});
+    pendingResume({});
+    expect(listener.onContentResume).not.toHaveBeenCalled();
     pendingStart({});
     expect(manager.start).toHaveBeenCalledTimes(1);
     expect(listener.onEvent).toHaveBeenCalledTimes(1);

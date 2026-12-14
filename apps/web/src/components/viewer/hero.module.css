@@ -310,8 +310,8 @@
 
 @media (max-width: 760px) {
   .hero {
-    min-height: min(132vw, 36rem);
-    padding-block: 6rem 1.5rem;
+    min-height: clamp(14rem, 65vw, 22rem);
+    padding-block: 2rem 1rem;
   }
 
   .hero::before,
@@ -369,12 +369,32 @@
   }
 
   .hero.compact {
-    min-height: min(108vw, 28rem);
-    padding-block: 5rem 1.25rem;
+    min-height: clamp(12rem, 56vw, 18rem);
+    padding-block: 1.75rem 1rem;
   }
 
+  .copy h1,
+  .copy h1[data-long-title="true"],
   .compact .copy h1 {
-    font-size: clamp(1.65rem, 7.4vw, 2.3rem);
+    font-size: clamp(1.35rem, 5.2vw, 2rem);
+  }
+  .eyebrow {
+    margin-bottom: 0.5rem;
+  }
+  .description,
+  .compact .description {
+    font-size: 0.83rem;
+    margin-top: 0.35rem;
+    -webkit-line-clamp: 2;
+  }
+  .actions,
+  .compact .actions {
+    margin-top: 0.75rem;
+  }
+  .primary,
+  .secondary {
+    font-size: 0.85rem;
+    min-height: 44px;
   }
 }
 

@@ -141,24 +141,30 @@
 
 @media (max-width: 700px) {
   .section {
-    padding-block: 0.4rem;
+    padding-block: 0.25rem;
   }
-
   .heading {
-    margin-bottom: 0.6rem;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
   }
-
+  .heading h2 {
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+  .action a {
+    font-size: 0.78rem;
+    padding-inline: 0.5rem;
+  }
   .controls {
     display: none;
   }
-
   .scroller {
-    gap: 0.7rem;
-    grid-auto-columns: clamp(8.75rem, 36vw, 10.5rem);
+    gap: var(--mobile-rail-gap);
+    grid-auto-columns: clamp(6.2rem, 29vw, 8.75rem);
+    padding-block: 0.25rem 0.35rem;
   }
-
   .scroller.landscape {
-    grid-auto-columns: min(72vw, 20rem);
+    grid-auto-columns: var(--mobile-rail-width);
   }
 }
 

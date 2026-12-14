@@ -242,3 +242,59 @@
 .directoryPlaceholder {
   min-height: 22rem;
 }
+
+@media (max-width: 700px) {
+  .chipBar {
+    min-height: 0;
+    padding-block: 0.32rem 0.2rem;
+    min-width: 0;
+  }
+  .chips,
+  .tileRail,
+  .tileGrid,
+  .rowSkeletonCards {
+    gap: var(--mobile-rail-gap);
+  }
+  .chip,
+  .chipSkeleton {
+    border-radius: 8px;
+    height: 2.12rem;
+    font-size: 0.81rem;
+    padding-inline: 0.78rem;
+  }
+  .tileRail {
+    grid-auto-columns: clamp(6.25rem, 29vw, 9rem);
+  }
+  .tileGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile {
+    border-radius: 10px;
+  }
+  .tileLabel {
+    font-size: 0.83rem;
+    padding: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  .tilesSection {
+    padding-block: 0.3rem;
+  }
+  .tilesHeading {
+    margin-bottom: 0.42rem;
+  }
+  .tilesHeading h2 {
+    font-size: 1rem;
+  }
+  .tilesHeading p {
+    font-size: 0.78rem;
+  }
+  .rowSkeletonCards {
+    grid-auto-columns: var(--mobile-rail-width);
+  }
+  .rowSkeleton {
+    min-height: 11rem;
+  }
+  .rowBlock {
+    contain-intrinsic-size: auto 12rem;
+  }
+}

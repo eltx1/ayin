@@ -52,6 +52,9 @@ const statistics = {
   hlsDestroyed: 0,
 };
 Object.defineProperties(HTMLMediaElement.prototype, {
+  // The synthetic decoder owns src/play/readyState. An unrelated browser
+  // decode of the mock server's empty JSON must not poison it.
+  error: { configurable: true, get: () => null },
   paused: {
     configurable: true,
     get() {
@@ -117,6 +120,7 @@ HTMLMediaElement.prototype.load = function () {
 HTMLMediaElement.prototype.canPlayType = () => "";
 
 const managers: AdsManager[] = [];
+let holdBeforeStart = false;
 class AdDisplayContainer {
   constructor(readonly container: HTMLDivElement) {}
   initialize() {}
@@ -132,7 +136,7 @@ class AdsManager extends Events {
     this.container.append(frame);
     statistics.imaStarts++;
     this.emit("CONTENT_PAUSE_REQUESTED");
-    this.emit("STARTED");
+    if (!holdBeforeStart) this.emit("STARTED");
   }
   destroy() {
     statistics.imaDestroyed++;
@@ -403,6 +407,15 @@ Object.assign(window, {
     },
     gptRender(index: number) {
       pubads.emit("slotRenderEnded", { slot: slots[index], isEmpty: false });
+    },
+    holdBeforeStart() {
+      holdBeforeStart = true;
+    },
+    startAd(index: number) {
+      managers[index]?.emit("STARTED");
+    },
+    noFill(index: number) {
+      managers[index]?.emit("AD_ERROR", { getError: () => ({ getErrorCode: () => 303 }) });
     },
     completeAd(index: number) {
       managers[index]?.emit("COMPLETE");
