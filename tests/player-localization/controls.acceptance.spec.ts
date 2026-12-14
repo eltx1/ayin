@@ -40,7 +40,8 @@ const copy = {
     quality: "Playback quality",
     auto: "Auto",
     error: "AYIN could not play this MP4 source.",
-    tap: "Tap to play",
+    playVideo: "Play video",
+    retry: "Try again",
   },
   ar: {
     play: "تشغيل",
@@ -53,7 +54,8 @@ const copy = {
     quality: "جودة التشغيل",
     auto: "تلقائي",
     error: "تعذّر على AYIN تشغيل ملف MP4 هذا.",
-    tap: "اضغط للتشغيل",
+    playVideo: "تشغيل الفيديو",
+    retry: "إعادة المحاولة",
   },
 } as const;
 
@@ -561,8 +563,16 @@ test.describe.serial("EN/AR decoded player controls", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await installMedia(page, true);
       await visit(page, locale);
-      await expect(playerError(page)).toHaveText(copy[locale].error);
-      await expect(page.getByText(copy[locale].tap, { exact: true })).toHaveCount(0);
+      await expect(playerError(page)).toContainText(copy[locale].error);
+      await expect(
+        page.getByRole("button", { name: copy[locale].playVideo, exact: true }),
+      ).toHaveCount(0);
+      const retry = playerError(page).getByRole("button", {
+        name: copy[locale].retry,
+        exact: true,
+      });
+      await expect(retry).toBeVisible();
+      await expect(retry).toBeEnabled();
       await expect
         .poll(() =>
           page
@@ -576,18 +586,15 @@ test.describe.serial("EN/AR decoded player controls", () => {
         (stageBounds?.y ?? 0) + (stageBounds?.height ?? 0),
       );
       await screenshot(page, info, `player-${locale}-fatal-uncovered.png`);
-      // A native reload of the same recovered source must clear the error gate
-      // without replacing the media owner or leaving the gesture retry hidden.
+      // Recover through the localized action and retain the same media owner.
       await installMedia(page);
       const video = page.locator("[data-player-stage] video");
       await video.evaluate((node: HTMLVideoElement) => {
         node.dataset.localeOwner = "recovered";
-        node.load();
       });
-      await expect(playerError(page)).toHaveCount(0);
-      const retry = page.getByRole("button").filter({ hasText: copy[locale].tap });
-      await expect(retry).toBeVisible();
       await retry.press("Enter");
+      await expect(playerError(page)).toHaveCount(0);
+      await expect(video).toHaveJSProperty("paused", false);
       await expect(video).toHaveAttribute("data-locale-owner", "recovered");
       await expect
         .poll(() =>
@@ -596,6 +603,30 @@ test.describe.serial("EN/AR decoded player controls", () => {
           ),
         )
         .toBeGreaterThan(0);
+    });
+
+    test(`${locale}: sound restriction starts muted with a working unmute action`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (!this.muted)
+            return Promise.reject(new DOMException("Sound blocked", "NotAllowedError"));
+          return play.call(this);
+        };
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await installMedia(page);
+      await visit(page, locale);
+      const video = page.locator("[data-player-stage] video");
+      await expect(video).toHaveJSProperty("muted", true);
+      await expect
+        .poll(() => video.evaluate((node: HTMLVideoElement) => node.currentTime))
+        .toBeGreaterThan(1);
+      await page.getByRole("button", { name: copy[locale].unmute, exact: true }).click();
+      await expect(video).toHaveJSProperty("muted", false);
+      await expect(video).toHaveJSProperty("paused", false);
     });
 
     test(`${locale}: a simulated autoplay-policy rejection keeps the localized user gesture retry`, async ({
@@ -615,7 +646,7 @@ test.describe.serial("EN/AR decoded player controls", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await installMedia(page);
       await visit(page, locale);
-      const retry = page.getByRole("button").filter({ hasText: copy[locale].tap });
+      const retry = page.getByRole("button", { name: copy[locale].playVideo, exact: true });
       await expect(retry).toBeVisible();
       await expect(retry).toBeEnabled();
       await expect(playerError(page)).toHaveCount(0);
