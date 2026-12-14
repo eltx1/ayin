@@ -10,8 +10,27 @@ const prisma = createPrismaClient(databaseUrl);
 const command = process.argv[2];
 const input = JSON.parse(process.argv[3] ?? "{}");
 const where = { namespace_key: { namespace: "DISCOVERY", key: "productControls" } };
+const homeMode = { namespace: "DISCOVERY", key: "homeDiscoveryMode" };
 try {
-  if (command === "seed") {
+  if (command === "managed-home") {
+    const previous = await prisma.platformSetting.findUnique({
+      where: { namespace_key: homeMode },
+    });
+    await prisma.platformSetting.upsert({
+      where: { namespace_key: homeMode },
+      create: { ...homeMode, valueType: "STRING", value: "MANAGED" },
+      update: { value: "MANAGED" },
+    });
+    process.stdout.write(JSON.stringify({ previousMode: previous?.value ?? null }));
+  } else if (command === "restore-home") {
+    if (input.previousMode === null) await prisma.platformSetting.deleteMany({ where: homeMode });
+    else
+      await prisma.platformSetting.update({
+        where: { namespace_key: homeMode },
+        data: { value: input.previousMode },
+      });
+    process.stdout.write(JSON.stringify({ ok: true }));
+  } else if (command === "seed") {
     const previous = await prisma.platformSetting.findUnique({ where });
     const catalog = JSON.parse(
       execFileSync(

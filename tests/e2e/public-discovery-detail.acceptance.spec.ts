@@ -27,6 +27,16 @@ function fixture<T = Catalog>(command: string, payload: object = {}): T {
     }),
   );
 }
+// This suite exercises an editor-selected hero. A clean database otherwise
+// inherits AUTO, whose featured video is intentionally independent of that hero.
+let previousHome: { previousMode: string | null } | undefined;
+test.beforeAll(() => {
+  previousHome = fixture<{ previousMode: string | null }>("managed-home");
+});
+test.afterAll(() => {
+  if (previousHome) fixture("restore-home", previousHome);
+});
+
 const layouts = [
   { width: 390, height: 844, locale: "en" },
   { width: 390, height: 844, locale: "ar" },
@@ -133,8 +143,12 @@ test("real public hero shares one controls read, preserves authored copy and use
       await hero.screenshot({
         path: testInfo.outputPath(`hero-real-${layout.width}-${layout.locale}.png`),
       });
+      // Navigating to Search starts its own controls read. Finish that
+      // transition before measuring the next Home document.
+      const searchControls = page.waitForResponse(`${API}/product-controls`);
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(new RegExp(`${prefix}/search$`));
+      expect((await searchControls).ok()).toBe(true);
     }
     for (const locale of ["en", "ar"]) {
       const prefix = locale === "ar" ? "/ar" : "";
