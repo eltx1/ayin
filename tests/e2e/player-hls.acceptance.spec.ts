@@ -771,6 +771,14 @@ test.describe.serial("Task 41 AYIN Player HLS acceptance", () => {
       const second = initial.schedule.guide.find((item) => item.video.id !== first.video.id)!;
       expect(second).toBeTruthy();
       await installMediaHarness(page, { ima: true });
+      // These generated object keys have no backing media. Serve real bytes
+      // so the browser cannot fail decoding before the simulated play event.
+      await page.route("**/e2e/ad-lifecycle/**/*.mp4", (route) =>
+        route.fulfill({
+          path: path.resolve("tests/e2e/fixtures/clips-viewport.webm"),
+          contentType: "video/webm",
+        }),
+      );
       const events: Array<{ videoId: string; slot: string; eventType: string }> = [];
       await page.route("**/ads/video/events", async (route) => {
         events.push(route.request().postDataJSON());

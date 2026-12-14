@@ -138,6 +138,7 @@ export function AyinPlayer({
     : 1;
   const initialMute = initialPreferences?.muted ?? initiallyMuted;
   const [playing, setPlaying] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(declaredDurationMs ?? 0);
   const [volume, setVolume] = useState(initialVolume);
@@ -207,6 +208,7 @@ export function AyinPlayer({
     startupStartedAtRef.current = null;
     startupReportedForRef.current = null;
     lastQualityTelemetryRef.current = null;
+    setWaiting(false);
     setSelectedQuality("AUTO");
     setQualities([]);
     setError(null);
@@ -312,11 +314,18 @@ export function AyinPlayer({
       ready();
     };
     fallbackToMp4Ref.current = fallbackToMp4;
-    monitorVodStalls(video, sourceLifetime.signal, () => {
-      if (!canStart()) return;
-      if (protocolRef.current === "HLS") fallbackToMp4("NETWORK");
-      else reloadMp4();
-    });
+    monitorVodStalls(
+      video,
+      sourceLifetime.signal,
+      () => {
+        if (!canStart()) return;
+        if (protocolRef.current === "HLS") fallbackToMp4("NETWORK");
+        else reloadMp4();
+      },
+      () => {
+        if (canStart() && protocolRef.current === "MP4") setError("player.sourceError");
+      },
+    );
 
     if (!adaptiveSourceUrl) {
       protocolRef.current = "MP4";
@@ -630,11 +639,13 @@ export function AyinPlayer({
             key={videoId}
             muted={muted}
             onCanPlay={() => {
+              setWaiting(false);
               bufferingRef.current = false;
               setError(null);
               applyResume();
             }}
             onEnded={() => {
+              setWaiting(false);
               notifyNativePlaybackState("ended");
               void persist(true);
               analytics.emit({ type: "complete", videoId });
@@ -644,6 +655,7 @@ export function AyinPlayer({
               }
             }}
             onError={() => {
+              setWaiting(false);
               if (protocolRef.current === "HLS" && !fallbackUsedRef.current) {
                 fallbackToMp4Ref.current?.("OTHER");
                 return;
@@ -660,6 +672,7 @@ export function AyinPlayer({
               applyResume();
             }}
             onPause={() => {
+              setWaiting(false);
               notifyNativePlaybackState("paused");
               setPlaying(false);
               if (videoRef.current?.dataset.ayinAdContentIntent) return;
@@ -688,6 +701,8 @@ export function AyinPlayer({
             onPlaying={(event) => {
               if (event.currentTarget.paused || event.currentTarget.dataset.ayinAdContentIntent)
                 return;
+              setWaiting(false);
+              setError(null);
               notifyNativePlaybackState("playing");
               bufferingRef.current = false;
               const startupStartedAt = startupStartedAtRef.current;
@@ -700,7 +715,10 @@ export function AyinPlayer({
                 });
               }
             }}
-            onWaiting={reportBuffering}
+            onWaiting={(event) => {
+              if (!event.currentTarget.paused) setWaiting(true);
+              reportBuffering();
+            }}
             onStalled={reportBuffering}
             onVolumeChange={(event) => {
               setMuted(event.currentTarget.muted);
@@ -743,6 +761,11 @@ export function AyinPlayer({
             <strong dir="auto">{title}</strong>
             {activeChapter ? <span dir="auto">{activeChapter.title}</span> : null}
           </div>
+          {waiting && playing && !locked && !error ? (
+            <span className={styles.waiting} role="status">
+              {translate("common.loading")}
+            </span>
+          ) : null}
           {!playing && !locked && !error ? (
             <button
               aria-label={t("player.playVideo")}

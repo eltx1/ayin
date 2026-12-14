@@ -35,6 +35,7 @@ export function monitorVodStalls(
   video: HTMLVideoElement,
   signal: AbortSignal,
   recover: () => void,
+  onPersistentStall?: () => void,
 ) {
   let timer: number | undefined;
   let attempted = false;
@@ -65,7 +66,7 @@ export function monitorVodStalls(
       if (!attempted) {
         attempted = true;
         recover();
-      }
+      } else onPersistentStall?.();
     }, 12_000);
   };
   for (const event of ["play", "waiting", "stalled"])

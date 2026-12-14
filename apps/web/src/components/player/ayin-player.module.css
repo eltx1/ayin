@@ -310,6 +310,30 @@
   z-index: 5;
 }
 
+.waiting {
+  animation: showWaiting 0s 0.55s both;
+  background: rgb(0 0 0 / 72%);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.82rem;
+  padding: 0.45rem 0.9rem;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+}
+
+@keyframes showWaiting {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .centerPlay:hover {
   transform: translate(-50%, -50%) scale(1.06);
 }

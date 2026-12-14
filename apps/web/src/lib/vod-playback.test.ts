@@ -61,12 +61,13 @@ describe("VOD starvation", () => {
     const video = movie(),
       controller = new AbortController(),
       recover = vi.fn();
-    monitorVodStalls(video as unknown as HTMLVideoElement, controller.signal, recover);
+    const retry = vi.fn();
+    monitorVodStalls(video as unknown as HTMLVideoElement, controller.signal, recover, retry);
     video.dispatchEvent(new Event("waiting"));
-    return { video, controller, recover };
+    return { video, controller, recover, retry };
   }
   it("waits for a stationary clock and tries only once per source", () => {
-    const { video, recover } = monitor();
+    const { video, recover, retry } = monitor();
     video.currentTime += 1;
     vi.advanceTimersByTime(23_999);
     expect(recover).not.toHaveBeenCalled();
@@ -74,6 +75,7 @@ describe("VOD starvation", () => {
     video.dispatchEvent(new Event("waiting"));
     vi.advanceTimersByTime(20_000);
     expect(recover).toHaveBeenCalledOnce();
+    expect(retry).toHaveBeenCalledOnce();
   });
   it.each(["paused", "hidden", "ad", "buffered", "playing", "abort"])(
     "does not reload when %s",

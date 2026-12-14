@@ -52,6 +52,7 @@ export function CreatorTvPlayer({
   const consentSignal = useAdvertisingConsentSignal(advertisingConsent);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const playerCardRef = useRef<HTMLElement>(null);
   const selectedSsaiRef = useRef<string | null>(null);
   const opportunityEventsRef = useRef(new Set<string>());
 
@@ -256,6 +257,30 @@ export function CreatorTvPlayer({
           "CAPABILITY_DISABLED";
         handleDaiFatal("CAPABILITY_" + reason);
       }
+      // A signed URL can change while the same programme is playing. The
+      // refreshed schedule's broadcast offset can be behind the viewer.
+      const next = nextData.schedule.nowPlaying;
+      if (
+        current &&
+        next &&
+        monetizedPlayback.mode !== "GOOGLE_DAI_SSB" &&
+        next.occurrenceKey === current.occurrenceKey &&
+        next.video.id === current.video.id &&
+        next.video.source.objectKey !== current.video.source.objectKey
+      ) {
+        const media = playerCardRef.current?.querySelector<HTMLVideoElement>(
+          "[data-player-stage] > video",
+        );
+        if (
+          media &&
+          !media.ended &&
+          !media.error &&
+          Number.isFinite(media.currentTime) &&
+          media.currentTime > 0
+        ) {
+          next.playbackOffsetMs = Math.floor(media.currentTime * 1000);
+        }
+      }
       setData(nextData);
       if (nextLinear) setLinear(nextLinear);
     } catch {
@@ -265,6 +290,7 @@ export function CreatorTvPlayer({
     }
   }, [
     advertisingConsent,
+    current,
     data.canonicalHandle,
     handleDaiFatal,
     monetizedPlayback.mode,
@@ -362,7 +388,11 @@ export function CreatorTvPlayer({
     <main className={styles.page} style={style}>
       <TvHero data={data} initial={initial} locale={locale} />
       <div className={styles.layout}>
-        <section className={styles.playerCard} aria-labelledby="now-playing-heading">
+        <section
+          ref={playerCardRef}
+          className={styles.playerCard}
+          aria-labelledby="now-playing-heading"
+        >
           {monetizedPlayback.mode === "GOOGLE_DAI_SSB" ? (
             <LiveAyinPlayer
               analyticsEnabled={false}
