@@ -107,10 +107,11 @@ test("Browse and primary navigation share one configuration across responsive EN
       viewport.locale === "ar" ? "استكشف AYIN" : "Explore AYIN",
     );
     const categories = page.locator("main nav");
-    await expect(categories.getByRole("link")).toHaveCount(5);
-    for (const destination of ["/movies", "/series", "/creators", "/clips", "/kids"]) {
+    await expect(categories.getByRole("link")).toHaveCount(4);
+    for (const destination of ["/movies", "/series", "/creators", "/clips"]) {
       await expect(categories.locator(`a[href="${prefix}${destination}"]`)).toBeVisible();
     }
+    await expect(categories.locator(`a[href="${prefix}/kids"]`)).toHaveCount(0);
     const label =
       viewport.width <= 1100
         ? viewport.locale === "ar"
@@ -179,7 +180,7 @@ test("navigation dialog contains keyboard/remote focus and restores its trigger"
   await navigationFixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/browse?lang=en");
-  await expect(page.locator("main nav a")).toHaveCount(5);
+  await expect(page.locator("main nav a")).toHaveCount(4);
   const trigger = page.getByRole("button", { name: "Open menu", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog");
@@ -325,4 +326,23 @@ test("Studio keeps direct upload and grouped paths while finance Admin stays ser
     path: testInfo.outputPath("navigation-admin-finance-390-en.png"),
     fullPage: true,
   });
+});
+
+test("a stale bookmark reaches the localized Kids retirement notice with no catalog or ad-decision request", async ({
+  page,
+}) => {
+  const observed: string[] = [];
+  page.on("request", (request) => observed.push(request.url()));
+  for (const [locale, title] of [
+    ["en", "AYIN Kids is no longer available"],
+    ["ar", "قسم AYIN Kids لم يعد متاحًا"],
+  ]) {
+    const path = locale === "ar" ? "/ar/kids" : "/kids";
+    await page.goto(`${path}?lang=${locale}`);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(page.locator("main video, main a[href*='/watch/']")).toHaveCount(0);
+  }
+  expect(observed.filter((url) => /\/ads\/page\/decision\/|\/discovery\/home/.test(url))).toEqual([]);
 });

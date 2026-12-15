@@ -25,7 +25,6 @@ export const navigationItems = [
     href: "/clips",
     featureFlag: "navigation.shorts",
   },
-  { id: "kids", label: "Kids", href: "/kids", featureFlag: "navigation.kids" },
   {
     id: "my-ayin",
     label: "My AYIN",
