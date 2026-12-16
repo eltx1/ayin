@@ -53,7 +53,6 @@ final class HostedWebController: UIViewController, WKNavigationDelegate, WKUIDel
     private var offlineView: UIStackView!
     private var backButton: UIButton!
     private var runtimeConfigured = false
-    private var lastUnderAge = true
     private var deferredNativeEvents: [[String: Any]] = []
     private lazy var filePicker = MobileFilePicker(owner: self)
     private var promptedSharedVideo: String?
@@ -124,7 +123,6 @@ final class HostedWebController: UIViewController, WKNavigationDelegate, WKUIDel
         menu.showsMenuAsPrimaryAction = true
         menu.menu = UIMenu(children: [
             UIAction(title: NSLocalizedString("Reload", comment: "Navigation"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.webView.reload() },
-            UIAction(title: NSLocalizedString("Privacy options", comment: "Privacy"), image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.openPrivacy() },
             UIAction(title: "Shared video / الفيديو المشترك", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in self?.promptSharedVideo(force: true) },
             UIAction(title: "Save shared video to Files / حفظ الفيديو المشترك في الملفات", image: UIImage(systemName: "folder")) { [weak self] _ in self?.exportSharedVideo() },
             UIAction(title: "Discard saved upload source / حذف مصدر الرفع المحفوظ", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
@@ -261,14 +259,6 @@ final class HostedWebController: UIViewController, WKNavigationDelegate, WKUIDel
         }
     }
 
-    private func openPrivacy() {
-        Task { [weak self] in
-            guard let self else { return }
-            do { _ = try await ads.privacy(requestUnderAge: lastUnderAge, options: true) }
-            catch { event(["type": "privacy.error", "code": "privacy_options_unavailable"]) }
-        }
-    }
-
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if navigationAction.targetFrame?.isMainFrame == false {
@@ -388,12 +378,6 @@ final class HostedWebController: UIViewController, WKNavigationDelegate, WKUIDel
         default: guard runtimeConfigured else { throw MobileBridgeError.disabled }
         }
         switch method {
-        case "privacy.request":
-            try keys(params, ["underAgeOfConsent"])
-            guard let age = MobileContract.boolean(params["underAgeOfConsent"]) else { throw MobileBridgeError.invalidRequest }
-            lastUnderAge = age
-            return try await ads.privacy(requestUnderAge: age)
-        case "privacy.options": try keys(params, []); return try await ads.privacy(requestUnderAge: lastUnderAge, options: true)
         case "analytics.consent":
             try keys(params, ["enabled"])
             guard let value = MobileContract.boolean(params["enabled"]) else { throw MobileBridgeError.invalidRequest }

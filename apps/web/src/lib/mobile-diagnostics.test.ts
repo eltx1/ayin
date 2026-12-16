@@ -200,6 +200,29 @@ describe("first-party operational diagnostics consent and minimization", () => {
     expect(api.mobileDiagnosticsEnabled()).toBe(false);
     expect(vi.mocked(fetch).mock.calls.some(([, value]) => value?.method === "PUT")).toBe(false);
   });
+  it("retains a guest no-fill result locally until sign-in and never sends it", async () => {
+    port.account = null;
+    port.profile = null;
+    const api = await import("./mobile-diagnostics");
+    const stop = api.installMobileDiagnosticsLifecycle(new AbortController().signal);
+    try {
+      window.dispatchEvent(
+        new CustomEvent("ayin:mobile-event", { detail: { type: "ad.failed", code: 3 } }),
+      );
+      port.listeners.forEach((listener) => listener());
+      expect(api.getMobileDiagnosticSnapshot().ads).toEqual({
+        status: "NO_FILL",
+        lastEvent: "ad_failed",
+        errorCode: 3,
+      });
+      expect(fetch).not.toHaveBeenCalled();
+      port.account = "account-b";
+      port.listeners.forEach((listener) => listener());
+      expect(api.getMobileDiagnosticSnapshot().ads.lastEvent).toBe("none");
+    } finally {
+      stop();
+    }
+  });
   it("maps timeout and iOS no-fill codes without sending unbounded messages", async () => {
     const api = await import("./mobile-diagnostics");
     api.recordMobileAdDiagnostic({ type: "ad.failed", code: -1 });

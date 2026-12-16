@@ -7,6 +7,11 @@ import org.junit.Test
 class MobilePolicyTest {
     private fun fixture() = JSONObject(javaClass.classLoader!!.getResource("mobile-runtime-config.json")!!.readText())
 
+    @Test fun adRequestsHaveNoAyinPrivacyStep() {
+        assertTrue(MobileBridgePolicy.methods.containsAll(setOf("ads.banner", "ads.interstitial")))
+        assertFalse(MobileBridgePolicy.methods.any { it.startsWith("privacy.") })
+    }
+
     @Test fun defaultsAreDisabledAndNoInventedInventory() {
         val result = MobileConfig.parse(fixture())
         assertFalse(result.adsEnabled)

@@ -183,6 +183,7 @@ export function resetMobileAdDiagnostic() {
 export function recordMobileAdDiagnostic(input: unknown): void {
   if (!input || typeof input !== "object") return;
   const value = input as Record<string, unknown>;
+  if (typeof value.type !== "string" || !value.type.startsWith("ad.")) return;
   const event = (
     {
       "ad.request": "ad_request",
@@ -301,6 +302,7 @@ export function installMobileDiagnosticsLifecycle(signal: AbortSignal): () => vo
       account = getMobileAccountId();
     const key = account && state.info ? account + ":" + state.info.installationId : null;
     if (key) {
+      if (binding !== key) resetMobileAdDiagnostic();
       bind(key);
       if (storedChoice(key) === "deny") {
         if (Date.now() - lastWithdrawalAttempt >= 60_000)
@@ -310,7 +312,8 @@ export function installMobileDiagnosticsLifecycle(signal: AbortSignal): () => vo
       // A server-side old grant (or an unreadable/unwritable local tombstone)
       // must never reactivate sharing after a restart.
     }
-    if (!account) {
+    // Keep a guest's last local result until the viewer changes. Never upload guest data.
+    if (!account && binding !== null) {
       binding = null;
       setConsentVersion(null);
       consentEpoch++;

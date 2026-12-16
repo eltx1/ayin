@@ -25,14 +25,14 @@ WKWebView permits main-frame navigation only to `https://ayin.stream` (port 443)
 | Dependency              | Exact version | Purpose                                                    |
 | ----------------------- | ------------- | ---------------------------------------------------------- |
 | Google Mobile Ads       | 13.11.0       | Native adaptive banner and natural-transition interstitial |
-| User Messaging Platform | 3.1.0         | Consent refresh, required form, privacy options            |
+| User Messaging Platform | 3.1.0         | Version pin only. No AYIN consent flow                     |
 | Firebase Apple SDK      | 13.0.0        | AnalyticsCore, Messaging, Crashlytics                      |
 
 The project continues to target iOS 17.0 and requires Xcode 26.2 or newer for these SDKs. `project.yml` pins direct SPM packages. The resolved transitive `Package.resolved` produced by macOS CI must be retained and reviewed for release. No mediation adapters, rewarded inventory, native-feed ad renderer, App Open, Notification Service Extension, camera or microphone permissions are added. Text notifications are supported; `richMedia: true` is rejected until a reviewed extension exists.
 
 ## Ads and consent
 
-Ads default off, including the per-platform kill switch. A declared general audience, enabled iOS inventory, an explicit age decision and UMP `canRequestAds` are all required before native SDK startup or ad requests. Unknown/child profiles cannot request native ads in bridge v1. Configure UMP privacy messages for the actual iOS app; do not configure an IDFA/ATT message for this nontracking build. Analytics consent is separate from UMP consent.
+Ads default off. The hosted client selects direct banner and interstitial calls using `ads.direct` when the platform, audience and placements are enabled. This shell does not call the UMP form or record an advertising consent decision. Analytics is optional and separate.
 
 No ATT request is issued. Firebase uses AnalyticsCore without AdSupport, with IDFV collection disabled. Native ad requests use nonpersonalized parameters, publisher personalization disabled and publisher first-party ID disabled. These implementation choices are not a substitute for checking the SDK privacy report and actual third-party processing before submitting App Privacy answers.
 

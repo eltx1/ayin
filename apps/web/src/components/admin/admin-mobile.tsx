@@ -290,8 +290,8 @@ export function AdminMobile() {
                         "الإعلانات محجوبة حتى تحديد جمهور مدعوم.",
                       )
                     : copy(
-                        "Eligible guests and signed-in viewers start automatically. Google checks privacy requirements on the device. Saving a unit does not confirm delivery.",
-                        "تبدأ طلبات الإعلان تلقائيًا للزوار والمستخدمين المؤهلين بعد فحص جوجل للخصوصية على الجهاز. حفظ الوحدة لا يثبت وصول إعلان.",
+                        "Eligible guests and signed-in viewers start automatically. Saving a unit does not confirm delivery.",
+                        "تبدأ طلبات الإعلان تلقائيًا للزوار والمستخدمين المؤهلين على الجهاز. حفظ الوحدة لا يثبت وصول إعلان.",
                       )}
               </p>
               <label>

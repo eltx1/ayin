@@ -500,7 +500,8 @@ async function reconcileViewer(
       privacyCheck = undefined;
     publish({
       adultAffirmed: affirmation === "yes",
-      canRequestAds: privacyCheck?.allowed === true,
+      canRequestAds:
+        nativeAdsConfigured() && (supportsMobile("ads.direct") || privacyCheck?.allowed === true),
     });
     startMobileAds();
     const services = restoreViewerServices(next, revision, consentEpoch, signal);
@@ -695,7 +696,7 @@ function nativeAdsConfigured(): boolean {
   return Boolean(
     state.ready &&
     !mobileRestricted() &&
-    supportsMobile("privacy") &&
+    (supportsMobile("ads.direct") || supportsMobile("privacy")) &&
     info?.configured.ads &&
     config?.ads.enabled &&
     config.ads.platforms[info.platform].enabled &&
@@ -703,17 +704,22 @@ function nativeAdsConfigured(): boolean {
   );
 }
 
-// The installed shells refresh UMP and present a form only when required. Native
-// inventory needs Google's canRequestAds signal. Hosted inventory has its own CMP.
-function startMobileAds() {
-  if (privacyCheck || identityRefreshing || !nativeAdsConfigured()) return;
+// New shells accept the placement directly. Older installed builds reject even
+// a valid unit until their own one-time SDK startup has finished.
+export function startMobileAds() {
+  if (identityRefreshing || !nativeAdsConfigured()) return;
+  if (supportsMobile("ads.direct")) {
+    if (!state.canRequestAds) publish({ canRequestAds: true });
+    return;
+  }
+  if (privacyCheck) return;
   if (!["home", "search", "channel"].includes(mobileScreenName(window.location.pathname))) return;
   if (typeof document !== "undefined" && mobileConfigurationBusy()) return;
   void requestMobilePrivacy().catch(() => undefined);
 }
 
-export async function requestMobilePrivacy(): Promise<void> {
-  if (identityRefreshing || !nativeAdsConfigured()) throw new Error("ADS_UNAVAILABLE");
+async function requestMobilePrivacy(): Promise<void> {
+  if (supportsMobile("ads.direct") || identityRefreshing || !nativeAdsConfigured()) return;
   const check = { account: accountId, profile: profileId, allowed: false };
   privacyCheck = check;
   try {
@@ -730,6 +736,7 @@ export async function requestMobilePrivacy(): Promise<void> {
   }
 }
 export function updateMobilePrivacy(canRequestAds: boolean) {
+  if (supportsMobile("ads.direct")) return;
   const check = privacyCheck;
   if (!check || check.account !== accountId || check.profile !== profileId) return;
   check.allowed = canRequestAds;
@@ -753,6 +760,49 @@ export function nativeBannerEnabled() {
     !mobileRestricted()
   );
 }
+/** A rejected bridge command can mean the SDK is still starting. Successful
+ * handoff includes loading and no-fill; the native SDK owns network retries. */
+export function mountBrowseBanner(path: string): () => void {
+  let disposed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const owner = accountId;
+  const profile = profileId;
+  const config = state.config;
+  const valid = () =>
+    !disposed &&
+    !identityRefreshing &&
+    accountId === owner &&
+    profileId === profile &&
+    state.config === config &&
+    state.canRequestAds &&
+    nativeBannerEnabled() &&
+    document.visibilityState === "visible" &&
+    window.location.pathname === path &&
+    ["home", "search", "channel"].includes(mobileScreenName(path));
+  const display = (attempt: number) => {
+    if (!valid()) return;
+    void requestMobile("ads.banner", { placement: "browse_bottom" }).catch((error: unknown) => {
+      if (
+        !valid() ||
+        attempt !== 0 ||
+        !config?.ads.retryCount ||
+        !(error instanceof Error) ||
+        error.message !== "MOBILE_REQUEST_FAILED"
+      )
+        return;
+      retry = setTimeout(() => {
+        if (valid() && !mobileConfigurationBusy()) display(1);
+      }, config.ads.retryBackoffMs);
+    });
+  };
+  display(0);
+  return () => {
+    disposed = true;
+    clearTimeout(retry);
+    void requestMobile("ads.hideBanner").catch(() => undefined);
+  };
+}
+
 /** Called synchronously at navigation, never after asynchronous loading/consent completes. */
 export function requestBrowseInterstitial(previous: string | null, next: string): void {
   const browse = (path: string) => ["home", "search", "channel"].includes(mobileScreenName(path));

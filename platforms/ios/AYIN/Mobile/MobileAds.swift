@@ -1,6 +1,5 @@
 import UIKit
 import GoogleMobileAds
-import UserMessagingPlatform
 
 @MainActor
 final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelegate {
@@ -10,9 +9,6 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
     private var runtimeAllowed = false
     private var initialized = false
     private var initializing = false
-    private var consentBusy = false
-    private var underAge = true
-    private var privacyChecked = false
     private var banner: BannerView?
     private var bannerTimeout: Task<Void, Never>?
     private var interstitial: InterstitialAd?
@@ -25,7 +21,6 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
     private var lastShown = Date.distantPast
     private var lastRequest = Date.distantPast
     private var paidResponses: Set<String> = []
-    private var sessionGeneration = UUID()
     private var bannerDesired = false
     private var bannerAttempts = 0
     private var bannerGeneration = UUID()
@@ -34,7 +29,7 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
     private var lastBannerRequest = Date.distantPast
     var emit: ([String: Any]) -> Void = { _ in }
     var setBannerHeight: (CGFloat) -> Void = { _ in }
-    var busy: Bool { fullscreen || consentBusy }
+    var busy: Bool { fullscreen }
 
     init(owner: UIViewController, bannerContainer: UIView) {
         self.owner = owner
@@ -52,53 +47,8 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
         self.runtimeAllowed = runtimeAllowed
     }
 
-    func privacy(requestUnderAge: Bool, options: Bool = false) async throws -> [String: Any] {
-        guard appIDConfigured, let owner else { throw MobileBridgeError.unavailable }
-        guard !busy, UIApplication.shared.applicationState == .active else { throw MobileBridgeError.busy }
-        consentBusy = true
-        let generation = sessionGeneration
-        defer { consentBusy = false }
-        resetInventory()
-        underAge = requestUnderAge
-        if options {
-            guard ConsentInformation.shared.privacyOptionsRequirementStatus == .required else { return privacyStatus }
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                ConsentForm.presentPrivacyOptionsForm(from: owner) { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                }
-            }
-            guard sessionGeneration == generation else { throw MobileBridgeError.disabled }
-        } else {
-            let parameters = RequestParameters()
-            parameters.isTaggedForUnderAgeOfConsent = underAge
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                }
-            }
-            guard sessionGeneration == generation else { throw MobileBridgeError.disabled }
-            privacyChecked = true
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                ConsentForm.loadAndPresentIfRequired(from: owner) { error in
-                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                }
-            }
-        }
-        guard sessionGeneration == generation else { throw MobileBridgeError.disabled }
-        var event = privacyStatus
-        event["type"] = "privacy.changed"
-        emit(event)
-        return privacyStatus
-    }
-
-    var privacyStatus: [String: Any] {
-        ["canRequestAds": privacyChecked && ConsentInformation.shared.canRequestAds,
-         "privacyOptionsRequired": ConsentInformation.shared.privacyOptionsRequirementStatus == .required]
-    }
-
     private func permitted() throws -> MobileRuntimeConfig {
-        guard runtimeAllowed, let config, config.ads.enabled, config.ads.platforms.ios.enabled, config.ads.audience == "general", !underAge else { throw MobileBridgeError.disabled }
-        guard privacyChecked, ConsentInformation.shared.canRequestAds else { throw MobileBridgeError.consentRequired }
+        guard runtimeAllowed, let config, config.ads.enabled, config.ads.platforms.ios.enabled, config.ads.audience == "general" else { throw MobileBridgeError.disabled }
         guard appIDConfigured, UIApplication.shared.applicationState == .active else { throw MobileBridgeError.unavailable }
         guard !busy else { throw MobileBridgeError.busy }
         return config
@@ -110,7 +60,7 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
         initializing = true
         defer { initializing = false }
         // No IDFA prompt and no personalized ad requests in this release.
-        MobileAds.shared.requestConfiguration.ageRestrictedTreatment = underAge ? .child : .unspecified
+        MobileAds.shared.requestConfiguration.ageRestrictedTreatment = .unspecified
         MobileAds.shared.requestConfiguration.maxAdContentRating = .general
         MobileAds.shared.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
         MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
@@ -295,7 +245,7 @@ final class AyinMobileAds: NSObject, BannerViewDelegate, FullScreenContentDelega
         loadTimeout?.cancel()
         interstitialRetry?.cancel()
     }
-    func sessionReset() { sessionGeneration = UUID(); privacyChecked = false; underAge = true; resetInventory(); sessionCount = 0; lastShown = .distantPast }
+    func sessionReset() { resetInventory(); sessionCount = 0; lastShown = .distantPast }
 
     func bannerViewDidReceiveAd(_ bannerView: BannerView) {
         guard banner === bannerView, UIApplication.shared.applicationState == .active, (try? permitted()) != nil else { hideBanner(); return }

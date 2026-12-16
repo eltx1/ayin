@@ -27,11 +27,10 @@ export default function PrivacyPolicyPage() {
       <MobileSettings />
       <LegalSection title="Mobile app services">
         <p>
-          Android and iOS apps may use Google Mobile Ads and Google UMP for app advertising and
-          advertising privacy choices. The app automatically checks ad eligibility for guests and
-          signed-in viewers. Google may show a privacy form when required. Kids profiles and Kids
-          pages remain ad-free. You can reopen privacy options in the app controls above or on the
-          Account page.
+          AYIN uses Google Mobile Ads for banners and interstitials on browsing screens. AYIN does
+          not require a sign-in or an age confirmation to start ads. Earlier app versions may still
+          present Google privacy messages and privacy options. Kids profiles and Kids pages remain
+          ad-free.
         </p>
         <p>
           With your optional analytics and crash diagnostics consent, Firebase Analytics receives

@@ -11,8 +11,6 @@ import {
   initializeMobile,
   refreshMobileConfig,
   setMobileAdultAffirmation,
-  mobileRestricted,
-  requestMobilePrivacy,
   setMobileAnalyticsConsent,
   subscribeMobile,
 } from "@/lib/mobile-runtime";
@@ -41,6 +39,7 @@ export function MobileSettings() {
   if (!state.ready) return null;
   const copy = (en: string, arabic: string) => (ar ? arabic : en);
   const preferences = draft ?? state.preferences;
+  const { ads, appVersion } = getMobileDiagnosticSnapshot();
   const labels: Record<string, string> = {
     system: "النظام",
     channel: "القنوات",
@@ -110,7 +109,23 @@ export function MobileSettings() {
           <dt>{copy("Pending safe activation", "تحديث ينتظر وقتًا آمنًا")}</dt>
           <dd>{String(state.configPending)}</dd>
           <dt>{copy("Advertising state", "حالة الإعلانات")}</dt>
-          <dd>{getMobileDiagnosticSnapshot().ads.status}</dd>
+          <dd>
+            <bdi>{ads.status}</bdi>
+          </dd>
+          <dt>{copy("Last ad event", "آخر حدث إعلاني")}</dt>
+          <dd>
+            <bdi>{ads.lastEvent}</bdi>
+          </dd>
+          {ads.errorCode !== null && (
+            <>
+              <dt>{copy("Ad SDK error code", "رقم خطأ الإعلان")}</dt>
+              <dd>{ads.errorCode}</dd>
+            </>
+          )}
+          <dt>{copy("App version", "إصدار التطبيق")}</dt>
+          <dd>
+            <bdi>{appVersion}</bdi>
+          </dd>
           <dt>{copy("Diagnostic sharing", "مشاركة التشخيص")}</dt>
           <dd>{diagnosticsEnabled ? copy("Enabled", "مفعّلة") : copy("Off", "متوقفة")}</dd>
         </dl>
@@ -157,25 +172,14 @@ export function MobileSettings() {
           {copy("Retry app services", "إعادة محاولة خدمات التطبيق")}
         </button>
       )}
-      {supportsMobile("privacy") && (
-        <div>
-          {state.config?.ads.enabled && !state.canRequestAds && !mobileRestricted() && (
-            <button
-              className={styles.secondaryButton}
-              disabled={busy}
-              onClick={() => void perform(requestMobilePrivacy)}
-            >
-              {copy("Retry ad privacy check", "إعادة فحص خصوصية الإعلانات")}
-            </button>
-          )}{" "}
-          <button
-            className={styles.secondaryButton}
-            disabled={busy}
-            onClick={() => void perform(() => requestMobile("privacy.options", {}, 120000))}
-          >
-            {copy("Privacy options", "خيارات الخصوصية")}
-          </button>
-        </div>
+      {supportsMobile("privacy") && !supportsMobile("ads.direct") && (
+        <button
+          className={styles.secondaryButton}
+          disabled={busy}
+          onClick={() => void perform(() => requestMobile("privacy.options", {}, 120000))}
+        >
+          {copy("Privacy options", "خيارات الخصوصية")}
+        </button>
       )}
       {state.config?.analytics.enabled && (
         <details>
