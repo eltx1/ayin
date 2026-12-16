@@ -601,6 +601,13 @@ test("Restored child and new-child seeds cannot survive explicit refresh discard
   expect(audits(fixture).filter((item) => item.action === "catalog.season.update")).toHaveLength(1);
 });
 
+async function openAdvancedCampaigns(page: Page) {
+  await expect(page).toHaveURL(/\/admin\/advertising\/manager$/);
+  await page.getByRole("link", { name: "Page ads & campaigns", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/advertising$/);
+  await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
+}
+
 test("Campaign overflow cannot restore an older draft or evict independent Movie and Series candidates", async ({
   page,
 }) => {
@@ -627,7 +634,7 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
     .fill("Independent series candidate");
   await page.getByRole("link", { name: "Advertising", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Leave page", exact: true }).click();
-  await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
+  await openAdvancedCampaigns(page);
   const panel = page.getByRole("tabpanel");
   await panel.getByRole("button", { name: "New campaign", exact: true }).click();
   await panel
@@ -663,6 +670,8 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
     ),
   ).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Campaign name", exact: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/advertising\/manager$/);
   await page.goBack();
   await review(page);
   await expect(series.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(
@@ -700,7 +709,7 @@ test("Campaign overflow cannot restore an older draft or evict independent Movie
   await expect(series.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("");
   await expect(page.getByRole("region", { name: "Catalog draft recovery" })).toHaveCount(0);
   await page.getByRole("link", { name: "Advertising", exact: true }).click();
-  await page.getByRole("tab", { name: "Campaigns", exact: true }).click();
+  await openAdvancedCampaigns(page);
   await panel.getByRole("button", { name: "Read current records", exact: true }).click();
   await expect(
     panel.getByText(
