@@ -278,7 +278,8 @@ function PageAdSlotSession({
     let cleanupGpt: (() => void) | null = null;
     let started = false;
     let active = true;
-    const isActive = () => active && consentScope.isCurrent() && webAdvertisingAllowed("page");
+    const isActive = () =>
+      active && !pageAdsSuppressed() && consentScope.isCurrent() && webAdvertisingAllowed("page");
     const requestId = crypto.randomUUID();
     const sessionId = getPageAdSessionId();
 

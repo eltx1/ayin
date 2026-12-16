@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionLink } from "@/components/ui/design-system";
 import { PageAdSlot } from "@/components/ads/page-ad-slot";
-import { suppressPageAds } from "@/lib/page-ad-suppression";
+import { allowGeneralWatchPageAds } from "@/lib/page-ad-suppression";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import {
   AnalyticsAyinPlayer,
@@ -199,6 +199,16 @@ export function WatchClient({ slug, explicitKids }: { slug: string; explicitKids
   ]);
 
   const current = read?.key === key && isAudienceCurrent() ? read : null;
+  const generalPlayback = !explicitKids && current?.data?.viewer.isKids === false;
+  useLayoutEffect(() => {
+    if (!generalPlayback || !isAudienceCurrent()) return;
+    const revoke = allowGeneralWatchPageAds();
+    const unsubscribe = onAudienceInvalidated(revoke);
+    return () => {
+      unsubscribe();
+      revoke();
+    };
+  }, [generalPlayback, isAudienceCurrent, key, onAudienceInvalidated]);
   if (audienceStatus === "error" || (current && !current.data))
     return (
       <main className={styles.page}>
@@ -265,8 +275,6 @@ export function WatchContent({
 }) {
   const { locale, t } = useI18n();
   const kidsMode = explicitKids || data.viewer.isKids;
-  // Site-wide slots (under the header, above the footer) also stay off for a kids profile.
-  useEffect(() => (kidsMode ? suppressPageAds() : undefined), [kidsMode]);
   const seriesContext =
     !kidsMode && data.detail.contentType === "SERIES_EPISODE" ? data.detail.seriesContext : null;
   const catalogText = (

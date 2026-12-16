@@ -1,23 +1,21 @@
 import { stripLocalePrefix } from "./i18n/routing";
 
-/**
- * Child-directed surfaces never show outside-player advertising. Route-level kids mode
- * (/kids, ?kids=1) is read from the URL; a kids viewer profile on a normal route is
- * declared by the page that knows it (for example the watch page) through this store.
- */
-const declared = new Set<symbol>();
+// The viewer shell mounts before playback resolves, even for an unavailable
+// video. Only the current video's response can enable Watch page placements.
+let generalWatch: { pathname: string } | undefined;
 const listeners = new Set<() => void>();
 
 function notify() {
   for (const listener of listeners) listener();
 }
 
-export function suppressPageAds(): () => void {
-  const lease = Symbol("page-ad-suppression");
-  declared.add(lease);
+export function allowGeneralWatchPageAds(): () => void {
+  const lease = { pathname: window.location.pathname };
+  generalWatch = lease;
   notify();
   return () => {
-    declared.delete(lease);
+    if (generalWatch !== lease) return;
+    generalWatch = undefined;
     notify();
   };
 }
@@ -38,6 +36,7 @@ export function pageAdsSuppressedForLocation(pathname: string, search: string) {
 }
 
 export function pageAdsSuppressed(): boolean {
-  if (declared.size > 0) return true;
-  return pageAdsSuppressedForLocation(window.location.pathname, window.location.search);
+  const { pathname, search } = window.location;
+  if (pageAdsSuppressedForLocation(pathname, search)) return true;
+  return stripLocalePrefix(pathname).startsWith("/watch/") && generalWatch?.pathname !== pathname;
 }
