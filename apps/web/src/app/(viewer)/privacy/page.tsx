@@ -29,7 +29,7 @@ export default function PrivacyPolicyPage() {
         <p>
           AYIN uses Google Mobile Ads for banners and interstitials on browsing screens. AYIN does
           not require a sign-in or an age confirmation to start ads. Earlier app versions may still
-          present Google's privacy messages and privacy options. Kids profiles and Kids pages remain
+          present Google privacy messages and privacy options. Kids profiles and Kids pages remain
           ad-free.
         </p>
         <p>

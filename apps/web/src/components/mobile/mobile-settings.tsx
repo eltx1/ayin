@@ -39,6 +39,7 @@ export function MobileSettings() {
   if (!state.ready) return null;
   const copy = (en: string, arabic: string) => (ar ? arabic : en);
   const preferences = draft ?? state.preferences;
+  const { ads, appVersion } = getMobileDiagnosticSnapshot();
   const labels: Record<string, string> = {
     system: "النظام",
     channel: "القنوات",
@@ -108,7 +109,23 @@ export function MobileSettings() {
           <dt>{copy("Pending safe activation", "تحديث ينتظر وقتًا آمنًا")}</dt>
           <dd>{String(state.configPending)}</dd>
           <dt>{copy("Advertising state", "حالة الإعلانات")}</dt>
-          <dd>{getMobileDiagnosticSnapshot().ads.status}</dd>
+          <dd>
+            <bdi>{ads.status}</bdi>
+          </dd>
+          <dt>{copy("Last ad event", "آخر حدث إعلاني")}</dt>
+          <dd>
+            <bdi>{ads.lastEvent}</bdi>
+          </dd>
+          {ads.errorCode !== null && (
+            <>
+              <dt>{copy("Ad SDK error code", "رقم خطأ الإعلان")}</dt>
+              <dd>{ads.errorCode}</dd>
+            </>
+          )}
+          <dt>{copy("App version", "إصدار التطبيق")}</dt>
+          <dd>
+            <bdi>{appVersion}</bdi>
+          </dd>
           <dt>{copy("Diagnostic sharing", "مشاركة التشخيص")}</dt>
           <dd>{diagnosticsEnabled ? copy("Enabled", "مفعّلة") : copy("Off", "متوقفة")}</dd>
         </dl>
