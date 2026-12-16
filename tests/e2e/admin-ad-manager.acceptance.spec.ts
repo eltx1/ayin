@@ -249,25 +249,35 @@ test("a serving slot holds its space from the server HTML, nothing moves, and th
     )
     .toBe(true);
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  const reserve = page.locator('[data-ad-reserve="header_below"]');
-  const before = await reserve.evaluate((node) => {
-    const next = node.nextElementSibling as HTMLElement;
-    return {
-      height: node.getBoundingClientRect().height,
-      nextTop: next.getBoundingClientRect().top,
-    };
+  // The home page can stream in after the shell. Hold the ad decision until
+  // both the empty reservation and the actual content have been measured.
+  let releaseDecision!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseDecision = resolve;
   });
+  await page.route("**/ads/page/decision/header_below*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reserve = page.locator('[data-ad-reserve="header_below"]');
+  const content = page.locator("#ayin-content main:visible");
+  const measure = async () => ({
+    height: await reserve.evaluate((node) => node.getBoundingClientRect().height),
+    nextTop: await content.evaluate((node) => node.getBoundingClientRect().top),
+  });
+  let before;
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(content).toBeVisible();
+    await expect(reserve.locator("iframe")).toHaveCount(0);
+    before = await measure();
+  } finally {
+    releaseDecision();
+  }
   await expect(
     page.frameLocator('[data-ad-reserve="header_below"] iframe').getByText("RESERVED AD"),
   ).toBeVisible();
-  const after = await reserve.evaluate((node) => {
-    const next = node.nextElementSibling as HTMLElement;
-    return {
-      height: node.getBoundingClientRect().height,
-      nextTop: next.getBoundingClientRect().top,
-    };
-  });
+  const after = await measure();
   expect(before.height).toBeGreaterThan(90);
   expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(4);
   expect(Math.abs(after.nextTop - before.nextTop)).toBeLessThanOrEqual(4);
