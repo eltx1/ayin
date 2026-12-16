@@ -19,12 +19,8 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
-import com.google.android.ump.ConsentInformation
-import com.google.android.ump.ConsentRequestParameters
-import com.google.android.ump.UserMessagingPlatform
 import org.json.JSONObject
 import java.util.UUID
 
@@ -37,10 +33,6 @@ internal class MobileAdsController(
 ) {
     private var config = MobileConfig()
     private val handler = Handler(Looper.getMainLooper())
-    private val consent = UserMessagingPlatform.getConsentInformation(activity)
-    private var consentRefreshed = false
-    private var ageAllowed = false
-    private var consentBusy = false
     private var initialized = false
     private var initializing = false
     private var active = false
@@ -48,7 +40,7 @@ internal class MobileAdsController(
     private var epoch = 0
     private var playing = false
     private var sensitive = false
-    val isPresenting: Boolean get() = interstitialShowing || consentBusy
+    val isPresenting: Boolean get() = interstitialShowing
     val isConfigurationBusy: Boolean get() = isPresenting || playing || sensitive
     private var banner: BaseAdView? = null
     private var bannerLoading = false
@@ -74,25 +66,11 @@ internal class MobileAdsController(
     fun request(method: String, p: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (destroyed || !configured) { done(null, "ADS_NOT_CONFIGURED"); return }
         when (method) {
-            "privacy.request" -> requestConsent(p, done)
-            "privacy.options" -> {
-                require(p.length() == 0)
-                if (!active || consentBusy || interstitialShowing) { done(null, "BUSY_OR_BACKGROUND"); return }
-                if (consent.privacyOptionsRequirementStatus != ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
-                    done(privacyStatus(), null); return
-                }
-                hideBanner(); clearInterstitial(); consentBusy = true
-                UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
-                    consentBusy = false
-                    emit(privacyStatus().put("type", "privacy.changed"))
-                    done(privacyStatus(), error?.let { "UMP_${it.errorCode}" })
-                }
-            }
             "ads.hideBanner" -> { require(p.length() == 0); hideBanner(); done(JSONObject(), null) }
             "ads.banner" -> {
                 require(p.keys().asSequence().toSet() == setOf("placement"))
                 val placement = placement(p).also { require(it == "browse_bottom") }
-                if (!canRequest() || !config.bannerEnabled) { done(null, "ADS_DISABLED_OR_CONSENT_REQUIRED"); return }
+                if (!canRequest() || !config.bannerEnabled) { done(null, "ADS_DISABLED"); return }
                 if (banner != null && bannerPlacement == placement) { done(JSONObject().put("state", if(bannerLoading) "loading" else "ready"), null); return }
                 initialize { ready ->
                     if (!ready || !canRequest()) { done(null, "ADS_NOT_READY"); return@initialize }
@@ -136,49 +114,7 @@ internal class MobileAdsController(
     }
 
     private fun placement(p: JSONObject) = p.getString("placement").also { require(it.matches(Regex("[a-z][a-z0-9_]{0,39}"))) }
-    private fun requestConsent(p: JSONObject, done: (JSONObject?, String?) -> Unit) {
-        require(p.keys().asSequence().toSet().all { it == "underAgeOfConsent" })
-        if (!active || consentBusy || interstitialShowing) { done(null, "BUSY_OR_BACKGROUND"); return }
-        if (config.audience == "unknown") { done(null, "AUDIENCE_NOT_CONFIGURED"); return }
-        ageAllowed = false
-        val underAge = when {
-            p.opt("underAgeOfConsent") is Boolean -> p.getBoolean("underAgeOfConsent")
-            config.audience == "children" -> true
-            else -> { done(null, "AGE_SIGNAL_REQUIRED"); return }
-        }
-        // Child-directed operation is not enabled without a separately reviewed product policy.
-        if (underAge || config.audience == "children") { hideBanner(); clearInterstitial(); done(null, "AGE_RESTRICTED_ADS_DISABLED"); return }
-        ageAllowed = true
-        consentBusy = true
-        val requestEpoch = epoch
-        hideBanner(); clearInterstitial()
-        @Suppress("DEPRECATION")
-        val requestConfig = RequestConfiguration.Builder()
-            .setTagForChildDirectedTreatment(RequestConfiguration.TAG_FOR_CHILD_DIRECTED_TREATMENT_FALSE)
-            .setTagForUnderAgeOfConsent(RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_FALSE).build()
-        MobileAds.setRequestConfiguration(requestConfig)
-        val parameters = ConsentRequestParameters.Builder().setTagForUnderAgeOfConsent(false).build()
-        consent.requestConsentInfoUpdate(activity, parameters, {
-            if (requestEpoch != epoch || destroyed) { done(null, "SESSION_CHANGED"); return@requestConsentInfoUpdate }
-            consentRefreshed = true
-            if (!active || destroyed) { consentBusy = false; done(null, "BACKGROUND"); return@requestConsentInfoUpdate }
-            UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
-                if (requestEpoch != epoch || destroyed) { done(null, "SESSION_CHANGED"); return@loadAndShowConsentFormIfRequired }
-                consentBusy = false
-                emit(privacyStatus().put("type", "privacy.changed"))
-                done(privacyStatus(), error?.let { "UMP_${it.errorCode}" })
-            }
-        }, { error ->
-            if (requestEpoch != epoch || destroyed) { done(null, "SESSION_CHANGED"); return@requestConsentInfoUpdate }
-            consentRefreshed = true
-            consentBusy = false
-            emit(privacyStatus().put("type", "privacy.changed"))
-            done(privacyStatus(), "UMP_${error.errorCode}")
-        })
-    }
-    private fun privacyStatus() = JSONObject().put("canRequestAds", consentRefreshed && consent.canRequestAds())
-        .put("privacyOptionsRequired", consent.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
-    private fun canRequest() = active && !destroyed && configured && config.adsEnabled && config.audience == "general" && !playing && !sensitive && ageAllowed && consentRefreshed && !consentBusy && consent.canRequestAds()
+    private fun canRequest() = active && !destroyed && configured && config.adsEnabled && config.audience == "general" && !playing && !sensitive
     private fun initialize(done: (Boolean) -> Unit) {
         if (initialized) { done(true); return }
         if (initializing) { done(false); return }
@@ -296,6 +232,6 @@ internal class MobileAdsController(
     fun resume() { active = true; banner?.resume() }
     fun pause() { active = false; banner?.pause(); hideBanner(); if (!interstitialShowing) clearInterstitial() }
     fun navigation() { hideBanner() }
-    fun reset() { epoch++; consentRefreshed = false; ageAllowed = false; consentBusy = false; hideBanner(); clearInterstitial(); shownThisSession = 0 }
+    fun reset() { epoch++; hideBanner(); clearInterstitial(); shownThisSession = 0 }
     fun destroy() { destroyed = true; active = false; handler.removeCallbacksAndMessages(null); hideBanner(); clearInterstitial() }
 }

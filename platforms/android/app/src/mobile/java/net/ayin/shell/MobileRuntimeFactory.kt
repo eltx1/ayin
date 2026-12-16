@@ -64,7 +64,7 @@ internal class GoogleMobileRuntime(
         add("share")
         add("upload.sources")
         if (activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) add("media.pip")
-        if (adsReady) { add("privacy"); add("ads.banner"); add("ads.interstitial"); add("ads.gam") }
+        if (adsReady) { add("ads.direct"); add("ads.banner"); add("ads.interstitial"); add("ads.gam") }
         if (webViewRegistered) add("ads.webview")
         if (firebaseReady) { add("analytics"); add("notifications") }
     }
@@ -114,7 +114,7 @@ internal class GoogleMobileRuntime(
                     .put("boundAccountId", prefs.getString("account_id", null) ?: JSONObject.NULL)
                     .put("configured", JSONObject().put("firebase", firebaseReady).put("ads", adsReady)), null)
             }
-            "privacy.request", "privacy.options", "ads.banner", "ads.hideBanner", "ads.interstitial" -> ads.request(method, params, done)
+            "ads.banner", "ads.hideBanner", "ads.interstitial" -> ads.request(method, params, done)
             "analytics.consent" -> {
                 require(params.keys().asSequence().toSet() == setOf("enabled") && params.opt("enabled") is Boolean)
                 analyticsConsent = params.getBoolean("enabled")
