@@ -195,8 +195,11 @@ test("real sections localize, jump to actual rows and retain editorial titles in
     status: "READY",
     spotlight: feature(),
     rows: [
+      // With no category links the section navigator appears at four visible rows.
       row("auto-movies", "MOVIES", [film("film-a"), film("film-b")]),
       row("auto-documentaries", "DOCUMENTARIES", [film("doc-a"), film("doc-b")]),
+      row("auto-discover", "RECENTLY_ADDED", [film("new-a"), film("new-b")]),
+      row("auto-creator-videos", "CREATOR_TV", [film("creator-a"), film("creator-b")]),
     ],
   };
   await control(page, () => home);

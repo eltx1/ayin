@@ -22,6 +22,7 @@ import {
   mobileRestricted,
   requestBrowseInterstitial,
   refreshMobileAccount,
+  refreshMobileNavigation,
   registerMobileTokenEvent,
   currentMobileRecipient,
   subscribeMobile,
@@ -36,7 +37,6 @@ export function MobileRuntime() {
   const previousBrowseRoute = useRef<string | null>(null);
   const initialized = useRef(false);
   const bootstrap = useRef<Promise<void> | null>(null);
-  const bootstrapSettled = useRef(false);
   const identityReady = state.ready && !mobileIdentityRefreshing();
   const browse = (route: string) => ["home", "search", "channel"].includes(mobileScreenName(route));
   const bannerEligible = Boolean(
@@ -49,9 +49,7 @@ export function MobileRuntime() {
     const boot = () => {
       if (initialized.current || !isMobileHost()) return;
       initialized.current = true;
-      bootstrap.current = initializeMobile(controller.signal).finally(() => {
-        if (!controller.signal.aborted) bootstrapSettled.current = true;
-      });
+      bootstrap.current = initializeMobile(controller.signal);
     };
     boot();
     window.addEventListener("ayin:mobile-ready", boot);
@@ -110,7 +108,6 @@ export function MobileRuntime() {
       stopConfigRefresh();
       stopDiagnostics();
       initialized.current = false;
-      bootstrapSettled.current = false;
       window.removeEventListener("ayin:mobile-ready", boot);
       window.removeEventListener("ayin:mobile-event", nativeEvent);
       window.removeEventListener("focus", resume);
@@ -121,22 +118,15 @@ export function MobileRuntime() {
     if (!pathname) return;
     const previous = previousBrowseRoute.current;
     previousBrowseRoute.current = pathname;
-    if (!state.ready || !isMobileHost()) return;
+    // Bootstrap has already started the identity lookup for the initial route.
+    if (!state.ready || !isMobileHost() || previous === pathname || !previous) return;
     const controller = new AbortController();
     void reconcileMobileNavigation(
       previous,
       pathname,
       controller.signal,
       {
-        refreshIdentity: (signal) => {
-          // Initial bootstrap already reconciles the native binding. Do not race it.
-          // Once settled, start reconciliation synchronously so the banner effect in
-          // this commit observes the restriction before requesting any native ad.
-          if (bootstrapSettled.current) return refreshMobileAccount(signal);
-          return (bootstrap.current ?? Promise.resolve()).then(() => {
-            if (!signal.aborted) return refreshMobileAccount(signal);
-          });
-        },
+        refreshIdentity: refreshMobileNavigation,
         permission: () => {
           const current = getMobileState();
           return {

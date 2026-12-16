@@ -31,6 +31,7 @@ vi.mock("./mobile-runtime", () => ({
   getMobileProfileId: () => port.profile,
   mobileIdentityRefreshing: () => port.refreshing,
   mobileRestricted: () => port.restricted,
+  mobileDataRestricted: () => port.restricted,
   subscribeMobile: (listener: () => void) => {
     port.listeners.add(listener);
     return () => port.listeners.delete(listener);
