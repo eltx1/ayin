@@ -89,6 +89,74 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("first-party operational diagnostics consent and minimization", () => {
+  it("keeps the banner result when a later interstitial loads, including with sharing off", async () => {
+    const api = await import("./mobile-diagnostics");
+    const changed = vi.fn();
+    const unsubscribe = api.subscribeMobileAdEvents(changed);
+    api.recordMobileAdDiagnostic({ type: "ad.failed", format: "banner", code: 3 });
+    const first = api.getMobileAdEvents();
+    api.recordMobileAdDiagnostic({ type: "ad.request", format: "interstitial" });
+    api.recordMobileAdDiagnostic({ type: "ad.loaded", format: "interstitial" });
+    expect(api.getMobileAdEvents().banner).toEqual({
+      lastEvent: "ad_failed",
+      failure: "NO_FILL",
+      errorCode: 3,
+    });
+    expect(first.interstitial.lastEvent).toBe("none");
+    expect(api.getMobileAdEvents().interstitial.lastEvent).toBe("ad_loaded");
+    expect(api.getMobileDiagnosticSnapshot().ads).toEqual({
+      status: "READY",
+      lastEvent: "ad_loaded",
+      errorCode: null,
+    });
+    expect(api.getServerAdEvents().banner.lastEvent).toBe("none");
+    expect(changed).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    api.recordMobileAdDiagnostic({ type: "ad.request", format: "banner" });
+    expect(api.getMobileAdEvents().banner.failure).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("isolates iOS outcomes by format and clears them when the active profile changes", async () => {
+    const api = await import("./mobile-diagnostics");
+    port.state.info.platform = "ios";
+    const stop = api.installMobileDiagnosticsLifecycle(new AbortController().signal);
+    try {
+      port.listeners.forEach((fn) => fn());
+      api.recordMobileAdDiagnostic({ type: "ad.failed", format: "interstitial", code: "1" });
+      api.recordMobileAdDiagnostic({ type: "ad.failed", format: "banner", code: "timeout" });
+      api.recordMobileAdDiagnostic({ type: "ad.loaded", format: "unrecognized" });
+      expect(api.getMobileAdEvents().interstitial.failure).toBe("NO_FILL");
+      expect(api.getMobileAdEvents().banner.failure).toBe("TIMEOUT");
+      port.profile = "profile-b";
+      port.listeners.forEach((fn) => fn());
+      expect(api.getMobileAdEvents()).toBe(api.getServerAdEvents());
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+  it("keeps format-specific data and raw SDK values out of shared reports", async () => {
+    const api = await import("./mobile-diagnostics");
+    api.recordMobileAdDiagnostic({
+      type: "ad.failed",
+      format: "banner",
+      code: 3,
+      message: "personal",
+      placement: "private",
+    });
+    api.recordMobileAdDiagnostic({ type: "ad.loaded", format: "interstitial" });
+    await api.enableMobileDiagnostics();
+    const payload = vi
+      .mocked(fetch)
+      .mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body;
+    expect(JSON.parse(String(payload)).ads).toEqual({
+      status: "READY",
+      lastEvent: "ad_loaded",
+      errorCode: null,
+    });
+    expect(String(payload)).not.toMatch(/NO_FILL|personal|private|banner|interstitial/);
+  });
   it("never reports or grants consent automatically", async () => {
     const api = await import("./mobile-diagnostics"),
       abort = new AbortController();
@@ -207,7 +275,9 @@ describe("first-party operational diagnostics consent and minimization", () => {
     const stop = api.installMobileDiagnosticsLifecycle(new AbortController().signal);
     try {
       window.dispatchEvent(
-        new CustomEvent("ayin:mobile-event", { detail: { type: "ad.failed", code: 3 } }),
+        new CustomEvent("ayin:mobile-event", {
+          detail: { type: "ad.failed", format: "banner", code: 3 },
+        }),
       );
       port.listeners.forEach((listener) => listener());
       expect(api.getMobileDiagnosticSnapshot().ads).toEqual({
@@ -219,6 +289,7 @@ describe("first-party operational diagnostics consent and minimization", () => {
       port.account = "account-b";
       port.listeners.forEach((listener) => listener());
       expect(api.getMobileDiagnosticSnapshot().ads.lastEvent).toBe("none");
+      expect(api.getMobileAdEvents().banner.lastEvent).toBe("none");
     } finally {
       stop();
     }

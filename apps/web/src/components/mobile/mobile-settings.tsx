@@ -16,6 +16,9 @@ import {
 } from "@/lib/mobile-runtime";
 import styles from "@/app/(viewer)/account/account.module.css";
 import {
+  getMobileAdEvents,
+  getServerAdEvents,
+  subscribeMobileAdEvents,
   getMobileDiagnosticSnapshot,
   sendMobileDiagnostics,
   mobileDiagnosticsEnabled,
@@ -26,6 +29,11 @@ import {
 } from "@/lib/mobile-diagnostics";
 export function MobileSettings() {
   const state = useSyncExternalStore(subscribeMobile, getMobileState, getMobileServerState);
+  const adEvents = useSyncExternalStore(
+    subscribeMobileAdEvents,
+    getMobileAdEvents,
+    getServerAdEvents,
+  );
   const diagnosticsEnabled = useSyncExternalStore(
     subscribeMobileDiagnostics,
     mobileDiagnosticsEnabled,
@@ -40,6 +48,34 @@ export function MobileSettings() {
   const copy = (en: string, arabic: string) => (ar ? arabic : en);
   const preferences = draft ?? state.preferences;
   const { ads, appVersion } = getMobileDiagnosticSnapshot();
+  function resultLabel(result: typeof adEvents.banner) {
+    const labels = {
+      none: copy("No request recorded", "لم يُسجّل طلب بعد"),
+      ad_request: copy("Request sent", "أُرسل الطلب"),
+      ad_loaded: copy("Ad loaded", "تم تحميل الإعلان"),
+      ad_shown: copy("Ad shown", "ظهر الإعلان"),
+      ad_dismissed: copy("Ad dismissed", "أُغلق الإعلان"),
+      ad_failed: copy("Ad failed", "تعذر عرض الإعلان"),
+      FAILED: copy("Ad failed", "تعذر عرض الإعلان"),
+      NO_FILL: copy("No ad available", "لا يوجد إعلان متاح"),
+      TIMEOUT: copy("Request timed out", "انتهت مهلة الطلب"),
+    };
+    const key = result.failure ?? result.lastEvent;
+    return (
+      <>
+        {labels[key]}
+        {result.failure && (
+          <>
+            {" "}
+            <bdi>
+              ({result.failure}
+              {result.errorCode !== null ? " " + result.errorCode : ""})
+            </bdi>
+          </>
+        )}
+      </>
+    );
+  }
   const labels: Record<string, string> = {
     system: "النظام",
     channel: "القنوات",
@@ -108,7 +144,11 @@ export function MobileSettings() {
           <dd>{state.lastConfigCheckAt ?? "—"}</dd>
           <dt>{copy("Pending safe activation", "تحديث ينتظر وقتًا آمنًا")}</dt>
           <dd>{String(state.configPending)}</dd>
-          <dt>{copy("Advertising state", "حالة الإعلانات")}</dt>
+          <dt>{copy("Last banner result", "آخر نتيجة للبانر")}</dt>
+          <dd>{resultLabel(adEvents.banner)}</dd>
+          <dt>{copy("Last interstitial result", "آخر نتيجة للإعلان البيني")}</dt>
+          <dd>{resultLabel(adEvents.interstitial)}</dd>
+          <dt>{copy("Advertising state (latest event)", "حالة الإعلانات حسب آخر حدث")}</dt>
           <dd>
             <bdi>{ads.status}</bdi>
           </dd>
