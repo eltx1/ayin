@@ -10,8 +10,9 @@ import {
   getMobileState,
   initializeMobile,
   refreshMobileConfig,
-  requestMobilePrivacy,
   setMobileAdultAffirmation,
+  mobileRestricted,
+  requestMobilePrivacy,
   setMobileAnalyticsConsent,
   subscribeMobile,
 } from "@/lib/mobile-runtime";
@@ -147,18 +148,6 @@ export function MobileSettings() {
           {copy("Stop sharing and delete report", "إيقاف المشاركة وحذف التقرير")}
         </button>
       </details>
-      <label>
-        <input
-          type="checkbox"
-          checked={state.adultAffirmed}
-          disabled={busy}
-          onChange={(e) => void perform(() => setMobileAdultAffirmation(e.target.checked))}
-        />{" "}
-        {copy(
-          "I am 18 or older. This choice stays on this device and is not sent to Analytics.",
-          "عمري 18 عامًا أو أكثر. يُحفظ هذا الاختيار على الجهاز ولا يُرسل للتحليلات.",
-        )}
-      </label>
       {state.error && (
         <button
           className={styles.secondaryButton}
@@ -170,18 +159,15 @@ export function MobileSettings() {
       )}
       {supportsMobile("privacy") && (
         <div>
-          <button
-            className={styles.secondaryButton}
-            disabled={
-              busy ||
-              state.info?.runtimeAllowed === false ||
-              !state.adultAffirmed ||
-              state.config?.ads.audience === "unknown"
-            }
-            onClick={() => void perform(requestMobilePrivacy)}
-          >
-            {copy("Review advertising consent", "مراجعة الموافقة على الإعلانات")}
-          </button>{" "}
+          {state.config?.ads.enabled && !state.canRequestAds && !mobileRestricted() && (
+            <button
+              className={styles.secondaryButton}
+              disabled={busy}
+              onClick={() => void perform(requestMobilePrivacy)}
+            >
+              {copy("Retry ad privacy check", "إعادة فحص خصوصية الإعلانات")}
+            </button>
+          )}{" "}
           <button
             className={styles.secondaryButton}
             disabled={busy}
@@ -191,29 +177,48 @@ export function MobileSettings() {
           </button>
         </div>
       )}
-      <label>
-        <input
-          type="checkbox"
-          checked={state.analyticsConsent}
-          disabled={
-            busy ||
-            !state.adultAffirmed ||
-            !state.config?.analytics.enabled ||
-            !supportsMobile("analytics")
-          }
-          onChange={(e) => void perform(() => setMobileAnalyticsConsent(e.target.checked))}
-        />{" "}
-        {copy(
-          "Optional app analytics and crash diagnostics",
-          "التحليلات وتشخيص الأعطال الاختياريان",
-        )}
-      </label>
-      <p>
-        {copy(
-          "Analytics excludes your email, search text, messages and session tokens. You can turn it off here.",
-          "لا تتضمن التحليلات بريدك أو نص البحث أو الرسائل أو رموز الجلسة. يمكنك إيقافها هنا.",
-        )}
-      </p>
+      {state.config?.analytics.enabled && (
+        <details>
+          <summary>
+            {copy("Optional analytics and diagnostics", "التحليلات والتشخيص الاختياريان")}
+          </summary>
+          <label>
+            <input
+              type="checkbox"
+              checked={state.adultAffirmed}
+              disabled={busy}
+              onChange={(e) => void perform(() => setMobileAdultAffirmation(e.target.checked))}
+            />{" "}
+            {copy(
+              "I am 18 or older and eligible for optional analytics and diagnostics.",
+              "عمري 18 عامًا أو أكثر وأستطيع اختيار تفعيل التحليلات والتشخيص.",
+            )}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={state.analyticsConsent}
+              disabled={
+                busy ||
+                !state.adultAffirmed ||
+                !state.config?.analytics.enabled ||
+                !supportsMobile("analytics")
+              }
+              onChange={(e) => void perform(() => setMobileAnalyticsConsent(e.target.checked))}
+            />{" "}
+            {copy(
+              "Optional app analytics and crash diagnostics",
+              "التحليلات وتشخيص الأعطال الاختياريان",
+            )}
+          </label>
+          <p>
+            {copy(
+              "Analytics excludes your email, search text, messages and session tokens. You can turn it off here.",
+              "لا تتضمن التحليلات بريدك أو نص البحث أو الرسائل أو رموز الجلسة. يمكنك إيقافها هنا.",
+            )}
+          </p>
+        </details>
+      )}
       {supportsMobile("notifications") && (
         <fieldset
           disabled={

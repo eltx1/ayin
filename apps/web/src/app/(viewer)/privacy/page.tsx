@@ -28,9 +28,10 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="Mobile app services">
         <p>
           Android and iOS apps may use Google Mobile Ads and Google UMP for app advertising and
-          advertising privacy choices. The app keeps advertising disabled until its configured
-          audience, age confirmation and applicable consent checks allow a request. Privacy options
-          can be reopened in the app controls above or on the Account page.
+          advertising privacy choices. The app automatically checks ad eligibility for guests and
+          signed-in viewers. Google may show a privacy form when required. Kids profiles and Kids
+          pages remain ad-free. You can reopen privacy options in the app controls above or on the
+          Account page.
         </p>
         <p>
           With your optional analytics and crash diagnostics consent, Firebase Analytics receives

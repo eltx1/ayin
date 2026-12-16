@@ -394,9 +394,8 @@ describe("mobile identity, consent and notification orchestration (bridge mocks,
     const runtime = await boot();
     const calls = native.request.mock.calls;
     const consentCalls = calls.filter(([method]) => method === "analytics.consent");
-    expect(consentCalls[0]?.[1]).toEqual({ enabled: false });
-    expect(consentCalls[1]?.[1]).toEqual({ enabled: false });
-    expect(consentCalls.at(-1)?.[1]).toEqual({ enabled: true });
+    // Revoke once at bootstrap, then restore only after confirming the profile.
+    expect(consentCalls.map(([, params]) => params.enabled)).toEqual([false, true]);
     expect(runtime.getMobileState().analyticsConsent).toBe(true);
   });
   it("does not restore stored opt-in for a child, missing profile or unconfirmed adult", async () => {
@@ -508,5 +507,182 @@ describe("mobile identity, consent and notification orchestration (bridge mocks,
     expect(native.request.mock.calls.some(([method]) => method === "notifications.token")).toBe(
       false,
     );
+  });
+});
+
+describe("automatic app ads with a simulated mobile bridge", () => {
+  function configureAds(platform: "android" | "ios" = "android") {
+    const inventory = {
+      enabled: true,
+      bannerUnitId: "/21775744923/example/adaptive-banner",
+      interstitialUnitId: "/21775744923/example/interstitial",
+    };
+    config.ads = {
+      ...(config.ads as object),
+      enabled: true,
+      banner: { enabled: true },
+      platforms: { android: inventory, ios: inventory },
+    };
+    config.webViewAds = {
+      android: { pageAdsEnabled: true, videoAdsEnabled: true },
+      ios: { pageAdsEnabled: true, videoAdsEnabled: true },
+    };
+    nativeInfo.platform = platform;
+    nativeInfo.configured = { firebase: true, ads: true };
+    native.request.mockImplementation(async (method: string) =>
+      method === "runtime.configure"
+        ? nativeInfo
+        : method === "privacy.request"
+          ? { canRequestAds: true }
+          : {},
+    );
+  }
+  const checks = () => native.request.mock.calls.filter(([method]) => method === "privacy.request");
+
+  it.each(["android", "ios"] as const)(
+    "starts %s for a guest without preferences or sign-in",
+    async (platform) => {
+      configureAds(platform);
+      identity = null;
+      nativeInfo.boundAccountId = null;
+      window.location.pathname = "/ar";
+      const runtime = await boot();
+      expect(checks()).toHaveLength(1);
+      expect(runtime.getMobileState()).toMatchObject({
+        ready: true,
+        canRequestAds: true,
+        adultAffirmed: false,
+        analyticsConsent: false,
+      });
+      expect(runtime.nativeBannerEnabled()).toBe(true);
+      const { webAdvertisingAllowed } = await import("./mobile-web-ads");
+      expect(webAdvertisingAllowed("page")).toBe(true);
+      expect(webAdvertisingAllowed("video")).toBe(true);
+      await runtime.refreshMobileAccount();
+      expect(checks()).toHaveLength(1);
+      expect(storage.has("ayin.mobile.adult.v1:guest")).toBe(false);
+      expect(native.request).not.toHaveBeenCalledWith("analytics.consent", { enabled: true });
+    },
+  );
+
+  it("starts viewer and config reads together and lets ads proceed while Firebase is still busy", async () => {
+    configureAds();
+    const blocked = Promise.withResolvers<void>();
+    native.request.mockImplementation(async (method: string) => {
+      if (method === "runtime.configure") return nativeInfo;
+      if (method === "analytics.consent") await blocked.promise;
+      return { canRequestAds: true };
+    });
+    const runtime = await import("./mobile-runtime");
+    const pending = runtime.initializeMobile(new AbortController().signal);
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => String(url).split("/").slice(-2).join("/"))
+        .sort(),
+    ).toEqual(["auth/me", "mobile/config"]);
+    try {
+      await vi.waitFor(() => expect(runtime.getMobileState().canRequestAds).toBe(true));
+      expect(runtime.mobileIdentityRefreshing()).toBe(false);
+      expect(runtime.getMobileState().analyticsConsent).toBe(false);
+      expect(checks()).toHaveLength(1);
+    } finally {
+      blocked.resolve();
+      await pending;
+    }
+  });
+  it("accepts no implied SDK permission while a request is slow and drops a stale grant on profile change", async () => {
+    configureAds();
+    const wait = Promise.withResolvers<{ canRequestAds: boolean }>();
+    native.request.mockImplementation(async (method: string) =>
+      method === "runtime.configure"
+        ? nativeInfo
+        : method === "privacy.request"
+          ? wait.promise
+          : {},
+    );
+    const runtime = await boot();
+    expect(runtime.getMobileState().canRequestAds).toBe(false);
+    await runtime.refreshMobileNavigation(new AbortController().signal);
+    expect(checks()).toHaveLength(1);
+    identity = { account: { id: a }, profile: { isKids: true } };
+    await runtime.refreshMobileAccount();
+    wait.resolve({ canRequestAds: true });
+    await wait.promise;
+    runtime.updateMobilePrivacy(true);
+    expect(runtime.getMobileState().canRequestAds).toBe(false);
+    expect(runtime.nativeBannerEnabled()).toBe(false);
+    const { webAdvertisingAllowed } = await import("./mobile-web-ads");
+    expect(webAdvertisingAllowed("page")).toBe(false);
+    expect(webAdvertisingAllowed("video")).toBe(false);
+  });
+  it("leaves sign-in and banner eligibility intact on a push service failure", async () => {
+    configureAds();
+    config.notifications = { enabled: true, types: ["system"], richMedia: false };
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, options) =>
+      String(url).includes("/mobile/devices/")
+        ? Promise.reject(new Error("offline"))
+        : original(url, options),
+    );
+    const runtime = await boot();
+    expect(runtime.getMobileAccountId()).toBe(a);
+    expect(runtime.getMobileState()).toMatchObject({
+      canRequestAds: true,
+      notificationsEnabled: false,
+    });
+    expect(native.request.mock.calls.some(([name]) => name === "session.reset")).toBe(false);
+  });
+  it("automatically retries a failed SDK read on resume and respects a negative result", async () => {
+    configureAds();
+    let failure = true;
+    native.request.mockImplementation(async (method: string) => {
+      if (method === "runtime.configure") return nativeInfo;
+      if (method === "privacy.request" && failure) throw new Error("BACKGROUND");
+      return { canRequestAds: false };
+    });
+    const runtime = await boot();
+    expect(checks()).toHaveLength(1);
+    failure = false;
+    await runtime.refreshMobileAccount();
+    await runtime.refreshMobileAccount();
+    expect(checks()).toHaveLength(2);
+    expect(runtime.getMobileState().canRequestAds).toBe(false);
+    runtime.requestBrowseInterstitial("/", "/search");
+    expect(native.request.mock.calls.some(([name]) => name === "ads.interstitial")).toBe(false);
+  });
+  it.each(["/ar/watch/demo", "/clips", "/ar/upload"])(
+    "defers native forms on %s until browsing",
+    async (path) => {
+      configureAds();
+      window.location.pathname = path;
+      const runtime = await boot();
+      expect(checks()).toHaveLength(0);
+      window.location.pathname = "/ar/search";
+      await runtime.refreshMobileNavigation(new AbortController().signal);
+      expect(checks()).toHaveLength(1);
+    },
+  );
+  it.each([
+    "kids",
+    "unknown profile",
+    "explicit restriction",
+    "disabled platform",
+    "kids route",
+    "offline",
+  ])("does not ask the SDK for %s", async (kind) => {
+    configureAds();
+    if (kind === "kids") identity = { account: { id: a }, profile: { isKids: true } };
+    if (kind === "unknown profile") identity = { account: { id: a } };
+    if (kind === "explicit restriction") storage.set("ayin.mobile.adult.v1:" + a, "no");
+    if (kind === "kids route") window.location.search = "?kids=1";
+    if (kind === "disabled platform")
+      (config.ads as { platforms: { android: { enabled: boolean } } }).platforms.android.enabled =
+        false;
+    if (kind === "offline") vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    const runtime = await boot();
+    expect(checks()).toHaveLength(0);
+    expect(runtime.getMobileState().canRequestAds).toBe(false);
+    expect(runtime.nativeBannerEnabled()).toBe(false);
   });
 });

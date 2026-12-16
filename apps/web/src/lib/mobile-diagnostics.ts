@@ -6,6 +6,7 @@ import {
   getMobileProfileId,
   mobileIdentityRefreshing,
   mobileRestricted,
+  mobileDataRestricted,
   subscribeMobile,
 } from "./mobile-runtime";
 
@@ -77,7 +78,7 @@ function context() {
     !profile ||
     !state.info ||
     !state.config?.analytics.enabled ||
-    mobileRestricted() ||
+    mobileDataRestricted() ||
     mobileIdentityRefreshing()
   )
     return null;
@@ -257,7 +258,7 @@ export async function sendMobileDiagnostics(): Promise<boolean> {
     !state.info ||
     consentVersion === null ||
     !state.config?.analytics.enabled ||
-    mobileRestricted() ||
+    mobileDataRestricted() ||
     mobileIdentityRefreshing() ||
     reporting
   )

@@ -70,18 +70,24 @@ let identityRefreshing = false;
 export const mobileIdentityRefreshing = () => identityRefreshing;
 export const getMobileAccountId = () => accountId;
 let childProfile = true;
-let privacyCheckedAccount: string | null | undefined = undefined;
+// A guest is a valid viewer. Keep pending SDK work scoped to one verified viewer.
+let privacyCheck: { account: string | null; profile: string | null; allowed: boolean } | undefined;
+let knownAgeRestriction = false;
 export function mobileRestricted(): boolean {
   if (typeof window === "undefined") return true;
   return (
     state.error ||
     state.info?.runtimeAllowed === false ||
-    !state.adultAffirmed ||
+    knownAgeRestriction ||
     childProfile ||
     /(?:^|\/)kids(?:\/|$)/.test(window.location.pathname) ||
     new URLSearchParams(window.location.search).get("kids") === "1" ||
     state.config?.ads.audience !== "general"
   );
+}
+// The separate, optional analytics and diagnostic controls retain their opt-in requirements.
+export function mobileDataRestricted(): boolean {
+  return !state.adultAffirmed || mobileRestricted();
 }
 const listeners = new Set<() => void>();
 export const getMobileState = () => state;
@@ -180,9 +186,20 @@ function rememberNotificationOptOut(id: string, disabled: boolean) {
     /* This session still fails closed. */
   }
 }
+function readMobileViewer(signal?: AbortSignal) {
+  return fetch(apiBaseUrl + "/auth/me", {
+    credentials: "include",
+    cache: "no-store",
+    ...(signal ? { signal } : {}),
+  }).catch(() => null);
+}
 export async function initializeMobile(signal: AbortSignal): Promise<void> {
   if (!isMobileHost()) return;
   try {
+    // Do not use an identity prefetched across a logout, navigation or session refresh.
+    const initialGeneration = generation;
+    const initialPath = window.location.pathname;
+    const viewer = readMobileViewer(signal);
     let hostedConfig: MobileConfig;
     let source: "remote" | "cache" = "remote";
     publish({ lastConfigCheckAt: new Date().toISOString() });
@@ -219,10 +236,8 @@ export async function initializeMobile(signal: AbortSignal): Promise<void> {
         !uuid.test(info.boundAccountId))
     )
       throw new Error("MOBILE_INVALID_INFO");
-    const consent = false; // Verify the active profile before honoring any previous opt-in.
-    if (info.configured.firebase)
-      await requestMobile("analytics.consent", { enabled: consent }).catch(() => undefined);
-    signal.throwIfAborted();
+    privacyCheck = undefined;
+    childProfile = true;
     publish({
       ready: true,
       info,
@@ -230,14 +245,20 @@ export async function initializeMobile(signal: AbortSignal): Promise<void> {
         ...config,
         ...(hostedConfig.webViewAds ? { webViewAds: hostedConfig.webViewAds } : {}),
       },
-      analyticsConsent: consent,
+      analyticsConsent: false,
+      canRequestAds: false,
       error: false,
       configRevision: revision,
       configAppliedAt: new Date().toISOString(),
       configSource: source,
       configFetchFailed: source === "cache",
     });
-    await refreshMobileAccount(signal);
+    await reconcileViewer(
+      signal,
+      initialGeneration === generation && initialPath === window.location.pathname
+        ? viewer
+        : undefined,
+    );
   } catch {
     if (!signal.aborted) publish({ ready: true, error: true, canRequestAds: false });
   }
@@ -295,7 +316,7 @@ export async function applyPendingMobileConfig(signal?: AbortSignal): Promise<bo
     )
       throw new Error("INVALID_MOBILE_INFO");
     pendingConfig = null;
-    if (state.error || state.configSource === "cache") privacyCheckedAccount = undefined;
+    if (state.error || state.configSource === "cache") privacyCheck = undefined;
     publish({
       info,
       config: {
@@ -321,7 +342,7 @@ export async function applyPendingMobileConfig(signal?: AbortSignal): Promise<bo
 function expireMobileConfig() {
   invalidateMobileAnalyticsConsent();
   pendingConfig = null;
-  privacyCheckedAccount = undefined;
+  privacyCheck = undefined;
   publish({ error: true, canRequestAds: false, analyticsConsent: false, configPending: false });
   void requestMobile("ads.hideBanner").catch(() => undefined);
   // Immediate revocation plus a queued barrier also catches an already in-flight enable.
@@ -369,26 +390,38 @@ export async function refreshMobileConfig(signal?: AbortSignal): Promise<void> {
   }
 }
 /** User ID and tokens stay transient. Server session guards reject in-flight requests after a switch. */
-export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> {
-  if (!isMobileHost() || !state.info) return;
+export function refreshMobileAccount(signal?: AbortSignal): Promise<void> {
+  return reconcileViewer(signal);
+}
+
+/** The route can proceed as soon as the viewer is known, even with slow push or analytics. */
+export function refreshMobileNavigation(signal: AbortSignal): Promise<void> {
+  return reconcileViewer(signal, undefined, true);
+}
+
+async function reconcileViewer(
+  signal?: AbortSignal,
+  preloaded?: ReturnType<typeof readMobileViewer>,
+  backgroundServices = false,
+): Promise<void> {
+  if (!isMobileHost() || !state.info || signal?.aborted) return;
   const revision = ++generation;
   const consentEpoch = analyticsConsentEpoch;
   identityRefreshing = true;
   childProfile = true;
-  publish({}); // Revoke hosted ad eligibility before waiting for the new identity.
-  await applyNativeAnalyticsConsent(
-    false,
-    null,
-    () => revision === generation && consentEpoch === analyticsConsentEpoch && !signal?.aborted,
-  ).catch(() => undefined);
+  publish({ analyticsConsent: false }); // Revoke eligibility before waiting for the new identity.
+  // The analytics queue serializes revocation and restoration independently of ads.
+  if (state.info.configured.firebase)
+    void applyNativeAnalyticsConsent(
+      false,
+      null,
+      () => revision === generation && consentEpoch === analyticsConsentEpoch && !signal?.aborted,
+    ).catch(() => undefined);
   try {
-    const response = await fetch(apiBaseUrl + "/auth/me", {
-      credentials: "include",
-      cache: "no-store",
-      ...(signal ? { signal } : {}),
-    });
+    const response = await (preloaded ?? readMobileViewer(signal));
     if (signal?.aborted || revision !== generation) return;
-    if (response.status !== 401 && !response.ok) throw new Error("IDENTITY_UNAVAILABLE");
+    if (!response || (response.status !== 401 && !response.ok))
+      throw new Error("IDENTITY_UNAVAILABLE");
     const identity: unknown = response.ok ? await response.json() : null;
     const next =
       identity &&
@@ -403,7 +436,7 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
         : null;
     if (response.ok && !next) throw new Error("IDENTITY_INVALID");
     if (signal?.aborted || revision !== generation) return;
-    childProfile =
+    const nextChildProfile =
       next !== null &&
       !(
         identity &&
@@ -414,7 +447,7 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
         "isKids" in identity.profile &&
         identity.profile.isKids === false
       );
-    profileId =
+    const nextProfileId =
       identity &&
       typeof identity === "object" &&
       "profile" in identity &&
@@ -432,12 +465,13 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
       uploadSourceAccountId === undefined ? state.info.boundAccountId : uploadSourceAccountId;
     if (previousSourceAccount && previousSourceAccount !== next)
       await requestMobile("upload.clear").catch(() => undefined);
+    if (signal?.aborted || revision !== generation) return;
     if (switched) {
       // Initial native binding must not discard a video just shared into the app.
       // Only an established account departure owns source cleanup.
       await requestMobile("session.reset");
       if (signal?.aborted || revision !== generation) return;
-      privacyCheckedAccount = undefined;
+      privacyCheck = undefined;
       publish({
         notificationsEnabled: false,
         preferences: emptyNotificationPreferences(),
@@ -448,24 +482,65 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
     accountId = next;
     uploadSourceAccountId = next;
     identityEstablished = true;
-    let adultAffirmed = false;
+    profileId = nextProfileId;
+    childProfile = nextChildProfile;
+    let affirmation: string | null = null;
     try {
-      adultAffirmed = localStorage.getItem("ayin.mobile.adult.v1:" + (next ?? "guest")) === "yes";
+      affirmation = localStorage.getItem("ayin.mobile.adult.v1:" + (next ?? "guest"));
     } catch {
-      /* Unknown age stays restricted. */
+      /* No stored opt-in for optional collection. */
     }
-    publish({ adultAffirmed });
+    knownAgeRestriction = affirmation === "no";
+    identityRefreshing = false;
+    if (
+      !nativeAdsConfigured() ||
+      privacyCheck?.account !== next ||
+      privacyCheck.profile !== profileId
+    )
+      privacyCheck = undefined;
+    publish({
+      adultAffirmed: affirmation === "yes",
+      canRequestAds: privacyCheck?.allowed === true,
+    });
+    startMobileAds();
+    const services = restoreViewerServices(next, revision, consentEpoch, signal);
+    if (!backgroundServices) await services;
+  } catch {
+    if (!signal?.aborted && revision === generation) {
+      accountId = null;
+      profileId = null;
+      childProfile = true;
+      privacyCheck = undefined;
+      publish({ notificationsEnabled: false, canRequestAds: false, adultAffirmed: false });
+      await requestMobile("session.reset").catch(() => undefined);
+    }
+  } finally {
+    if (revision === generation && identityRefreshing) {
+      identityRefreshing = false;
+      publish({});
+    }
+  }
+}
+
+async function restoreViewerServices(
+  next: string | null,
+  revision: number,
+  consentEpoch: number,
+  signal?: AbortSignal,
+) {
+  if (!state.info) return;
+  try {
     const analyticsConsent =
       storedConsent(next) &&
       state.info.configured.firebase &&
       state.config?.analytics.enabled === true &&
-      !mobileRestricted();
+      !mobileDataRestricted();
     const consentCurrent = () =>
       revision === generation &&
       consentEpoch === analyticsConsentEpoch &&
       !signal?.aborted &&
       next === accountId &&
-      (!analyticsConsent || !mobileRestricted());
+      (!analyticsConsent || !mobileDataRestricted());
     let analyticsApplied = false;
     if (state.info.configured.firebase)
       analyticsApplied = await applyNativeAnalyticsConsent(
@@ -476,15 +551,6 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
     if (revision !== generation || signal?.aborted) return;
     if (consentEpoch === analyticsConsentEpoch)
       publish({ analyticsConsent: analyticsConsent && analyticsApplied });
-    if (
-      !mobileRestricted() &&
-      privacyCheckedAccount !== next &&
-      state.config?.ads.enabled &&
-      state.info.configured.ads
-    ) {
-      privacyCheckedAccount = next;
-      void requestMobilePrivacy().catch(() => undefined);
-    }
     if (
       next &&
       !state.error &&
@@ -501,6 +567,7 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
       if (revision !== generation || signal?.aborted) return;
       if (device.ok) {
         const record = await device.json();
+        if (revision !== generation || signal?.aborted) return;
         if (
           record?.enabled === true &&
           record.preferences &&
@@ -517,29 +584,20 @@ export async function refreshMobileAccount(signal?: AbortSignal): Promise<void> 
       }
     }
   } catch {
-    if (!signal?.aborted && revision === generation) {
-      accountId = null;
-      profileId = null;
-      childProfile = true;
-      publish({ notificationsEnabled: false, canRequestAds: false });
-      await requestMobile("session.reset").catch(() => undefined);
-    }
-  } finally {
-    if (revision === generation) {
-      identityRefreshing = false;
-      publish({});
-    }
+    // Push registration failures must not reset a verified viewer or their ad session.
+    if (revision === generation && !signal?.aborted) publish({ notificationsEnabled: false });
   }
 }
 export async function detachMobileSession(): Promise<void> {
   if (!isMobileHost()) return;
   generation++;
+  identityRefreshing = false;
   const previous = accountId,
     installation = state.info?.installationId;
   accountId = null;
   uploadSourceAccountId = null;
   profileId = null;
-  privacyCheckedAccount = undefined;
+  privacyCheck = undefined;
   childProfile = true;
   publish({
     adultAffirmed: false,
@@ -563,7 +621,7 @@ export async function setMobileAnalyticsConsent(enabled: boolean): Promise<void>
   if (
     enabled &&
     (identityRefreshing ||
-      mobileRestricted() ||
+      mobileDataRestricted() ||
       !state.config?.analytics.enabled ||
       !state.info?.configured.firebase ||
       !supportsMobile("analytics"))
@@ -582,7 +640,7 @@ export async function setMobileAnalyticsConsent(enabled: boolean): Promise<void>
     revision === generation &&
     expected === accountId &&
     epoch === analyticsConsentEpoch &&
-    (!enabled || (!identityRefreshing && !mobileRestricted()));
+    (!enabled || (!identityRefreshing && !mobileDataRestricted()));
   if (!state.info?.configured.firebase || !supportsMobile("analytics")) {
     if (!persisted) throw new Error("ANALYTICS_CHOICE_NOT_PERSISTED");
     return;
@@ -603,7 +661,7 @@ export function trackMobileEvent(
   params: Record<string, string | number> = {},
 ): void {
   if (
-    mobileRestricted() ||
+    mobileDataRestricted() ||
     !state.analyticsConsent ||
     !state.config?.analytics.enabled ||
     !state.info?.configured.firebase ||
@@ -619,28 +677,63 @@ export async function setMobileAdultAffirmation(affirmed: boolean): Promise<void
   } catch {
     /* Current session only. */
   }
+  knownAgeRestriction = !affirmed;
+  if (!affirmed) privacyCheck = undefined;
   publish({
     adultAffirmed: affirmed,
     ...(affirmed ? {} : { canRequestAds: false, analyticsConsent: false }),
   });
+  if (affirmed) startMobileAds();
   if (!affirmed) {
     await requestMobile("analytics.consent", { enabled: false });
     await requestMobile("analytics.user", { id: null });
     await requestMobile("ads.hideBanner");
   }
 }
-export async function requestMobilePrivacy(): Promise<void> {
-  if (mobileRestricted() || !state.config || state.config.ads.audience === "unknown")
-    throw new Error("AUDIENCE_NOT_CONFIGURED");
-  const result = await requestMobile<{ canRequestAds: boolean }>(
-    "privacy.request",
-    { underAgeOfConsent: state.config.ads.audience === "children" },
-    120000,
+function nativeAdsConfigured(): boolean {
+  const { info, config } = state;
+  return Boolean(
+    state.ready &&
+    !mobileRestricted() &&
+    supportsMobile("privacy") &&
+    info?.configured.ads &&
+    config?.ads.enabled &&
+    config.ads.platforms[info.platform].enabled &&
+    (config.ads.banner.enabled || config.ads.interstitial.enabled),
   );
-  publish({ canRequestAds: result?.canRequestAds === true });
+}
+
+// The installed shells refresh UMP and present a form only when required. Native
+// inventory needs Google's canRequestAds signal. Hosted inventory has its own CMP.
+function startMobileAds() {
+  if (privacyCheck || identityRefreshing || !nativeAdsConfigured()) return;
+  if (!["home", "search", "channel"].includes(mobileScreenName(window.location.pathname))) return;
+  if (typeof document !== "undefined" && mobileConfigurationBusy()) return;
+  void requestMobilePrivacy().catch(() => undefined);
+}
+
+export async function requestMobilePrivacy(): Promise<void> {
+  if (identityRefreshing || !nativeAdsConfigured()) throw new Error("ADS_UNAVAILABLE");
+  const check = { account: accountId, profile: profileId, allowed: false };
+  privacyCheck = check;
+  try {
+    const result = await requestMobile<{ canRequestAds: boolean }>(
+      "privacy.request",
+      { underAgeOfConsent: state.config?.ads.audience === "children" },
+      120000,
+    );
+    if (privacyCheck === check) updateMobilePrivacy(result?.canRequestAds === true);
+  } catch (error) {
+    // A busy/background SDK can be tried again on the next foreground visit.
+    if (privacyCheck === check && !check.allowed) privacyCheck = undefined;
+    throw error;
+  }
 }
 export function updateMobilePrivacy(canRequestAds: boolean) {
-  publish({ canRequestAds });
+  const check = privacyCheck;
+  if (!check || check.account !== accountId || check.profile !== profileId) return;
+  check.allowed = canRequestAds;
+  if (!identityRefreshing) publish({ canRequestAds: canRequestAds && nativeAdsConfigured() });
 }
 /** Inventory selection is separate from consent: never fall back to web ads to evade a native refusal. */
 export function nativeDisplayInventoryActive() {
@@ -759,7 +852,7 @@ export async function disableMobileNotifications(): Promise<void> {
   rememberNotificationOptOut(expected, true);
   publish({ notificationsEnabled: false, canRequestAds: false });
   await requestMobile("session.reset");
-  privacyCheckedAccount = undefined;
+  privacyCheck = undefined;
   publish({ notificationsEnabled: false, canRequestAds: false });
   const response = await fetch(apiBaseUrl + "/mobile/devices/" + installation, {
     method: "DELETE",
