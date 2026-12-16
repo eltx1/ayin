@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.resetModules();
   native.request.mockReset();
   native.host.mockReturnValue(true);
-  native.supports.mockReturnValue(true);
+  native.supports.mockImplementation((name) => name !== "ads.direct");
   config = JSON.parse(readFileSync("../../docs/MOBILE_RUNTIME_CONTRACT.json", "utf8"));
   config = {
     ...config,
@@ -538,6 +538,89 @@ describe("automatic app ads with a simulated mobile bridge", () => {
     );
   }
   const checks = () => native.request.mock.calls.filter(([method]) => method === "privacy.request");
+  it.each(["android", "ios"] as const)(
+    "dispatches %s placements directly with no privacy calls or stored consent",
+    async (platform) => {
+      configureAds(platform);
+      native.supports.mockImplementation((name) => name !== "privacy");
+      identity = null;
+      nativeInfo.boundAccountId = null;
+      vi.stubGlobal("document", { visibilityState: "visible" });
+      const runtime = await boot();
+      runtime.updateMobilePrivacy(false);
+      expect(runtime.getMobileState()).toMatchObject({
+        canRequestAds: true,
+        analyticsConsent: false,
+        adultAffirmed: false,
+      });
+      const detach = runtime.mountBrowseBanner("/");
+      expect(native.request).toHaveBeenCalledWith("ads.banner", { placement: "browse_bottom" });
+      expect(native.request.mock.calls.some(([name]) => name.startsWith("privacy."))).toBe(false);
+      expect(storage.has("ayin.mobile.adult.v1:guest")).toBe(false);
+      detach();
+    },
+  );
+
+  it("gives the direct API priority when both capabilities exist and honors the kill switch", async () => {
+    configureAds();
+    native.supports.mockReturnValue(true);
+    const runtime = await boot();
+    expect(checks()).toHaveLength(0);
+    expect(runtime.getMobileState().canRequestAds).toBe(true);
+    config.ads = { ...(config.ads as object), enabled: false };
+    await runtime.initializeMobile(new AbortController().signal);
+    expect(runtime.getMobileState().canRequestAds).toBe(false);
+    expect(checks()).toHaveLength(0);
+  });
+  it("resumes a deferred installed build when a playing preview stops", async () => {
+    configureAds();
+    const media = { paused: false, ended: false };
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      documentElement: { dataset: {} },
+      querySelectorAll: () => [media],
+    });
+    const runtime = await boot();
+    expect(checks()).toHaveLength(0);
+    media.paused = true;
+    runtime.startMobileAds();
+    runtime.startMobileAds();
+    expect(checks()).toHaveLength(1);
+  });
+  it.each(["retry", "left", "video", "unmounted", "started"] as const)(
+    "handles a rejected placement command once, without extra SDK requests on %s",
+    async (scenario) => {
+      configureAds();
+      config.ads = { ...(config.ads as object), retryCount: 1, retryBackoffMs: 2000 };
+      vi.stubGlobal("document", {
+        visibilityState: "visible",
+        documentElement: { dataset: {} },
+        querySelectorAll: () => [],
+      });
+      const runtime = await boot();
+      expect(runtime.getMobileState().canRequestAds).toBe(true);
+      vi.useFakeTimers();
+      try {
+        native.request.mockImplementation(async (method: string) => {
+          if (method === "ads.banner" && scenario !== "started")
+            throw new Error("MOBILE_REQUEST_FAILED");
+          return { state: "loading" };
+        });
+        const close = runtime.mountBrowseBanner("/");
+        await vi.advanceTimersByTimeAsync(1);
+        if (scenario === "left") window.location.pathname = "/ar/watch/demo";
+        if (scenario === "unmounted") close();
+        if (scenario === "video") document.documentElement.dataset.ayinWebAdActive = "true";
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(native.request.mock.calls.filter(([name]) => name === "ads.banner")).toHaveLength(
+          scenario === "retry" ? 2 : 1,
+        );
+        if (scenario !== "unmounted") close();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it.each(["android", "ios"] as const)(
     "starts %s for a guest without preferences or sign-in",

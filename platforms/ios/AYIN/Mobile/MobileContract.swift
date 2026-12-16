@@ -123,8 +123,8 @@ struct MobileRuntimeConfig: Decodable {
 }
 
 enum MobileContract {
-    static let capabilities = ["privacy", "analytics", "ads.banner", "ads.interstitial", "ads.gam", "ads.webview", "notifications", "session.reset", "share", "upload.recovery", "upload.sources"]
-    static let methods: Set<String> = ["runtime.configure", "privacy.request", "privacy.options", "analytics.consent", "analytics.event", "analytics.user", "ads.banner", "ads.hideBanner", "ads.interstitial", "notifications.request", "notifications.token", "session.reset", "share.open", "upload.clear"]
+    static let capabilities = ["ads.direct", "analytics", "ads.banner", "ads.interstitial", "ads.gam", "ads.webview", "notifications", "session.reset", "share", "upload.recovery", "upload.sources"]
+    static let methods: Set<String> = ["runtime.configure", "analytics.consent", "analytics.event", "analytics.user", "ads.banner", "ads.hideBanner", "ads.interstitial", "notifications.request", "notifications.token", "session.reset", "share.open", "upload.clear"]
 
     static func shareURL(_ raw: Any?) -> URL? {
         guard let raw = raw as? String, raw.count <= 2048,

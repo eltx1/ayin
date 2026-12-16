@@ -3,6 +3,7 @@ export type MobileCapability =
   | "privacy"
   | "analytics"
   | "ads.gam"
+  | "ads.direct"
   | "ads.webview"
   | "share"
   | "media.pip"

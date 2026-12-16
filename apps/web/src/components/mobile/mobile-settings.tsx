@@ -11,8 +11,6 @@ import {
   initializeMobile,
   refreshMobileConfig,
   setMobileAdultAffirmation,
-  mobileRestricted,
-  requestMobilePrivacy,
   setMobileAnalyticsConsent,
   subscribeMobile,
 } from "@/lib/mobile-runtime";
@@ -157,25 +155,14 @@ export function MobileSettings() {
           {copy("Retry app services", "إعادة محاولة خدمات التطبيق")}
         </button>
       )}
-      {supportsMobile("privacy") && (
-        <div>
-          {state.config?.ads.enabled && !state.canRequestAds && !mobileRestricted() && (
-            <button
-              className={styles.secondaryButton}
-              disabled={busy}
-              onClick={() => void perform(requestMobilePrivacy)}
-            >
-              {copy("Retry ad privacy check", "إعادة فحص خصوصية الإعلانات")}
-            </button>
-          )}{" "}
-          <button
-            className={styles.secondaryButton}
-            disabled={busy}
-            onClick={() => void perform(() => requestMobile("privacy.options", {}, 120000))}
-          >
-            {copy("Privacy options", "خيارات الخصوصية")}
-          </button>
-        </div>
+      {supportsMobile("privacy") && !supportsMobile("ads.direct") && (
+        <button
+          className={styles.secondaryButton}
+          disabled={busy}
+          onClick={() => void perform(() => requestMobile("privacy.options", {}, 120000))}
+        >
+          {copy("Privacy options", "خيارات الخصوصية")}
+        </button>
       )}
       {state.config?.analytics.enabled && (
         <details>

@@ -27,6 +27,8 @@ import {
   currentMobileRecipient,
   subscribeMobile,
   trackMobileEvent,
+  mountBrowseBanner,
+  startMobileAds,
   updateMobilePrivacy,
 } from "@/lib/mobile-runtime";
 export function MobileRuntime() {
@@ -97,6 +99,12 @@ export function MobileRuntime() {
           .catch(() => undefined);
       }
     };
+    // An already playing preview may have deferred startup on an installed shell.
+    // Recheck on idle events instead of waiting for the next page or polling.
+    const idle = () => {
+      if (!controller.signal.aborted && !getMobileState().canRequestAds) startMobileAds();
+    };
+    for (const type of ["pause", "ended"]) document.addEventListener(type, idle, true);
     const resume = () => {
       if (document.visibilityState === "visible") void refreshMobileAccount(controller.signal);
     };
@@ -105,6 +113,7 @@ export function MobileRuntime() {
     document.addEventListener("visibilitychange", resume);
     return () => {
       controller.abort();
+      for (const type of ["pause", "ended"]) document.removeEventListener(type, idle, true);
       stopConfigRefresh();
       stopDiagnostics();
       initialized.current = false;
@@ -181,12 +190,11 @@ export function MobileRuntime() {
     if (!state.ready) return;
     // The preceding route effect can begin a refresh in this same commit. Recheck
     // its transient restriction before issuing SDK work, then retry when it settles.
-    if (bannerEligible && !mobileIdentityRefreshing() && nativeBannerEnabled())
-      void requestMobile("ads.banner", { placement: "browse_bottom" }).catch(() => undefined);
-    else void requestMobile("ads.hideBanner").catch(() => undefined);
-    return () => {
+    if (!bannerEligible || mobileIdentityRefreshing() || !nativeBannerEnabled()) {
       void requestMobile("ads.hideBanner").catch(() => undefined);
-    };
+      return;
+    }
+    return mountBrowseBanner(pathname);
   }, [pathname, state.ready, bannerEligible, state.config]);
   return null;
 }

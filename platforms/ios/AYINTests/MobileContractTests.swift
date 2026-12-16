@@ -109,6 +109,9 @@ final class MobileContractTests: XCTestCase {
             XCTAssertNoThrow(try MobileRuntimeConfig.parse(raw), unit)
         }
         XCTAssertTrue(MobileContract.capabilities.contains("ads.gam"))
+        XCTAssertTrue(MobileContract.capabilities.contains("ads.direct"))
+        XCTAssertFalse(MobileContract.methods.contains("privacy.request"))
+        XCTAssertFalse(MobileContract.methods.contains("privacy.options"))
     }
 
     func testAdUnitsRejectMalformedPathsAndUnboundedInput() {
