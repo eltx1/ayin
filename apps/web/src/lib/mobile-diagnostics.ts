@@ -25,9 +25,30 @@ const capabilities = [
   "upload.sources",
 ];
 type AdEvent = "none" | "ad_request" | "ad_loaded" | "ad_failed" | "ad_shown" | "ad_dismissed";
-let adEvent: AdEvent = "none";
-let errorCode: number | null = null;
-let failure: "NO_FILL" | "TIMEOUT" | "FAILED" | null = null;
+type AdResult = Readonly<{
+  lastEvent: AdEvent;
+  errorCode: number | null;
+  failure: "NO_FILL" | "TIMEOUT" | "FAILED" | null;
+}>;
+const emptyResult: AdResult = { lastEvent: "none", errorCode: null, failure: null };
+const emptyEvents = { latest: emptyResult, banner: emptyResult, interstitial: emptyResult };
+// Only the existing aggregate goes into the server snapshot. Format results are
+// bounded to this viewer's in-memory session and never persisted or uploaded.
+let events = emptyEvents;
+export const getMobileAdEvents = () => events;
+export const getServerAdEvents = () => emptyEvents;
+const adListeners = new Set<() => void>();
+export function subscribeMobileAdEvents(listener: () => void) {
+  adListeners.add(listener);
+  return () => {
+    adListeners.delete(listener);
+  };
+}
+function publishAdEvents(next: typeof emptyEvents) {
+  if (next === events) return;
+  events = next;
+  adListeners.forEach((listener) => listener());
+}
 let lastAttempt = 0,
   binding: string | null = null,
   reporting = false;
@@ -176,9 +197,7 @@ export async function disableMobileDiagnostics(): Promise<void> {
 }
 
 export function resetMobileAdDiagnostic() {
-  adEvent = "none";
-  errorCode = null;
-  failure = null;
+  publishAdEvents(emptyEvents);
 }
 export function recordMobileAdDiagnostic(input: unknown): void {
   if (!input || typeof input !== "object") return;
@@ -194,9 +213,8 @@ export function recordMobileAdDiagnostic(input: unknown): void {
     } as Record<string, AdEvent>
   )[String(value.type)];
   if (!event) return;
-  adEvent = event;
-  errorCode = null;
-  failure = null;
+  let errorCode: number | null = null;
+  let failure: AdResult["failure"] = null;
   if (event === "ad_failed") {
     const numeric =
       typeof value.code === "number"
@@ -215,10 +233,17 @@ export function recordMobileAdDiagnostic(input: unknown): void {
           ? "NO_FILL"
           : "FAILED";
   }
+  const latest = { lastEvent: event, errorCode, failure };
+  publishAdEvents({
+    latest,
+    banner: value.format === "banner" ? latest : events.banner,
+    interstitial: value.format === "interstitial" ? latest : events.interstitial,
+  });
 }
 /** Safe local view: excludes unit IDs, user IDs, messages, token values and URLs. */
 export function getMobileDiagnosticSnapshot() {
   const state = getMobileState();
+  const { lastEvent, errorCode, failure } = events.latest;
   const status =
     state.error || !state.config
       ? "CONFIG_UNAVAILABLE"
@@ -243,7 +268,7 @@ export function getMobileDiagnosticSnapshot() {
     configRevision: state.configRevision,
     configAppliedAt: state.configAppliedAt,
     lastConfigCheckAt: state.lastConfigCheckAt,
-    ads: { status, lastEvent: adEvent, errorCode },
+    ads: { status, lastEvent, errorCode },
     firebaseConfigured: state.info?.configured.firebase === true,
     runtimeAllowed: state.info?.runtimeAllowed !== false,
   };
@@ -297,9 +322,15 @@ export async function sendMobileDiagnostics(): Promise<boolean> {
   }
 }
 export function installMobileDiagnosticsLifecycle(signal: AbortSignal): () => void {
+  let currentProfile = getMobileProfileId();
   const changed = () => {
     const state = getMobileState(),
       account = getMobileAccountId();
+    const profile = getMobileProfileId();
+    if (profile !== currentProfile) {
+      currentProfile = profile;
+      resetMobileAdDiagnostic();
+    }
     const key = account && state.info ? account + ":" + state.info.installationId : null;
     if (key) {
       if (binding !== key) resetMobileAdDiagnostic();

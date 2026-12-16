@@ -63,7 +63,7 @@ export function MediaCard({
         ) : null}
         <strong dir="auto">{title}</strong>
         {meta ? (
-          <span className={styles.meta} dir="auto">
+          <span className={styles.meta} data-handle={meta.startsWith("@") || undefined} dir="auto">
             {meta}
           </span>
         ) : null}

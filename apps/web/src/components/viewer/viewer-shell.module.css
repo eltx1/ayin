@@ -342,7 +342,9 @@
 
   .joinAction {
     font-size: 0.82rem;
-    min-block-size: 36px;
+    min-block-size: 44px;
+    border-block: 4px solid transparent;
+    background-clip: padding-box;
     padding: 6px 14px;
   }
 
@@ -521,7 +523,6 @@
 
 @media (max-width: 700px) {
   .shell {
-    --shell-gutter: 0.75rem;
     --mobile-rail-width: clamp(8.5rem, 43vw, 13rem);
     --mobile-rail-gap: 0.55rem;
   }

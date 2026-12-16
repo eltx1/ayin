@@ -161,6 +161,14 @@
   white-space: nowrap;
 }
 
+.meta[data-handle] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .kicker {
   color: #d8b4fe;
   font-size: 0.72rem;
