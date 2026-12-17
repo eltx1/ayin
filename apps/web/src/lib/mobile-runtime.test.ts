@@ -587,6 +587,40 @@ describe("automatic app ads with a simulated mobile bridge", () => {
     runtime.startMobileAds();
     expect(checks()).toHaveLength(1);
   });
+  it("dismisses banners that finish native initialization after legacy playback starts", async () => {
+    configureAds();
+    const media = { paused: true, ended: false };
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      documentElement: { dataset: {} },
+      querySelectorAll: () => [media],
+    });
+    window.AyinNative = { getPlatform: () => "android" };
+    const runtime = await boot();
+    const close = runtime.mountBrowseBanner("/");
+    expect(native.request).toHaveBeenCalledWith("ads.banner", { placement: "browse_bottom" });
+    const report = (type: string, format = "banner") =>
+      runtime.suppressLatePlaybackBanner({ type, format });
+    native.request.mockClear();
+    report("ad.request");
+    report("ad.loaded");
+    expect(native.request).not.toHaveBeenCalled();
+    close();
+    native.request.mockClear();
+    window.location.pathname = "/ar/watch/demo";
+    report("ad.request");
+    expect(native.request).toHaveBeenCalledWith("ads.hideBanner");
+    window.location.pathname = "/";
+    media.paused = false;
+    report("ad.loaded");
+    report("ad.request", "interstitial");
+    report("ad.failed");
+    expect(native.request.mock.calls).toEqual([["ads.hideBanner"], ["ads.hideBanner"]]);
+    window.AyinNative = { getPlatform: () => "android", webViewOwnsAudioFocus: true };
+    report("ad.loaded");
+    expect(native.request).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["retry", "left", "video", "unmounted", "started"] as const)(
     "handles a rejected placement command once, without extra SDK requests on %s",
     async (scenario) => {

@@ -1,3 +1,5 @@
+import { requestMobile } from "./mobile-bridge";
+
 export type NativeShellPlatform =
   "android" | "ios" | "android-tv" | "google-tv" | "fire-tv" | "tizen" | "webos";
 
@@ -53,6 +55,7 @@ declare global {
   interface Window {
     AyinNative?: {
       getPlatform?: () => string;
+      readonly webViewOwnsAudioFocus?: boolean;
       openExternal?: (url: string) => void;
       setFullscreen?: (enabled: boolean) => void;
       notifyPlaybackState?: (state: string) => void;
@@ -125,8 +128,27 @@ export function dispatchNativeRemoteKey(key: NativeRemoteKey) {
   );
 }
 
+// Older Android shells request a second audio focus grant on every "playing"
+// message, even for muted video. WebView can then lose focus on start or take
+// it back on unmute, causing the shell to pause every media element.
+export function hasLegacyAndroidAudioFocus(): boolean {
+  if (typeof window === "undefined") return false;
+  const bridge = window.AyinNative;
+  return (
+    !!bridge?.getPlatform &&
+    normalizePlatform(bridge.getPlatform()) === "android" &&
+    bridge.webViewOwnsAudioFocus !== true
+  );
+}
+
 export function notifyNativePlaybackState(state: "playing" | "paused" | "ended"): void {
   if (typeof window === "undefined") return;
+  if (state === "playing" && hasLegacyAndroidAudioFocus()) {
+    // Keep the banner out of the way. The installed shell independently
+    // checks the actual media elements before admitting native ad requests.
+    void requestMobile("ads.hideBanner").catch(() => undefined);
+    return;
+  }
   window.AyinNative?.notifyPlaybackState?.(state);
 }
 

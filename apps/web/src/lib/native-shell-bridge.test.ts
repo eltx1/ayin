@@ -1,10 +1,56 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  hasLegacyAndroidAudioFocus,
   nativeRemotePlayerCommand,
   normalizeAyinDeepLink,
   normalizePlatform,
+  notifyNativePlaybackState,
 } from "./native-shell-bridge";
+
+describe("WebView audio focus", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("never asks an installed Android shell to compete with audible or muted playback", () => {
+    const notifyPlaybackState = vi.fn();
+    vi.stubGlobal("window", {
+      AyinNative: { getPlatform: () => "android", notifyPlaybackState },
+    });
+    expect(hasLegacyAndroidAudioFocus()).toBe(true);
+    for (const state of ["playing", "playing", "paused", "playing", "ended"] as const)
+      notifyNativePlaybackState(state);
+    expect(notifyPlaybackState.mock.calls).toEqual([["paused"], ["ended"]]);
+  });
+
+  it.each([
+    ["android", true],
+    ["ios", undefined],
+    ["google-tv", undefined],
+    ["fire-tv", undefined],
+  ] as const)("keeps playback state for %s without a competing focus owner", (platform, safe) => {
+    const notifyPlaybackState = vi.fn();
+    vi.stubGlobal("window", {
+      AyinNative: { getPlatform: () => platform, webViewOwnsAudioFocus: safe, notifyPlaybackState },
+    });
+    expect(hasLegacyAndroidAudioFocus()).toBe(false);
+    for (const state of ["playing", "paused", "playing", "ended"] as const)
+      notifyNativePlaybackState(state);
+    expect(notifyPlaybackState.mock.calls).toEqual([
+      ["playing"],
+      ["paused"],
+      ["playing"],
+      ["ended"],
+    ]);
+  });
+
+  it("does not require a bridge on the server or in a regular browser", () => {
+    expect(hasLegacyAndroidAudioFocus()).toBe(false);
+    notifyNativePlaybackState("playing");
+    vi.stubGlobal("window", {});
+    expect(hasLegacyAndroidAudioFocus()).toBe(false);
+    notifyNativePlaybackState("playing");
+  });
+});
 
 describe("native shell bridge", () => {
   it("accepts only supported shell platform identifiers", () => {

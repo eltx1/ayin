@@ -16,7 +16,11 @@ import { requestMobile, supportsMobile } from "@/lib/mobile-bridge";
 import { formatPlayerTime, translatePlayer, type PlayerTranslationKey } from "@/lib/i18n/player";
 import { type TranslationValues } from "@/lib/i18n/translator";
 import { TvFocusScope } from "@/components/tv/tv-focus-scope";
-import { notifyNativePlaybackState, toggleShellAwareFullscreen } from "@/lib/native-shell-bridge";
+import {
+  hasLegacyAndroidAudioFocus,
+  notifyNativePlaybackState,
+  toggleShellAwareFullscreen,
+} from "@/lib/native-shell-bridge";
 import {
   type AyinAdaptivePlaybackSession,
   type AyinHlsFailureReason,
@@ -510,7 +514,9 @@ export function AyinPlayer({
   const togglePip = useCallback(async () => {
     const video = videoRef.current;
     if (document.documentElement.dataset.ayinWebAdActive === "true") return;
-    if (video && supportsMobile("media.pip")) {
+    // Legacy native PiP requires the unsafe playing notification. Try browser
+    // PiP directly there so a rejected request cannot force fullscreen.
+    if (video && supportsMobile("media.pip") && !hasLegacyAndroidAudioFocus()) {
       try {
         if (!document.fullscreenElement) await toggleShellAwareFullscreen(rootRef.current!);
         const result = await requestMobile<{ entered: boolean }>("media.pip");

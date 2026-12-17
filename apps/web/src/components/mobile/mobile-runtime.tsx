@@ -29,6 +29,7 @@ import {
   trackMobileEvent,
   mountBrowseBanner,
   startMobileAds,
+  suppressLatePlaybackBanner,
   updateMobilePrivacy,
 } from "@/lib/mobile-runtime";
 export function MobileRuntime() {
@@ -58,6 +59,7 @@ export function MobileRuntime() {
     const nativeEvent = (event: WindowEventMap["ayin:mobile-event"]) => {
       if (!isMobileHost() || !event.detail || typeof event.detail.type !== "string") return;
       const detail = event.detail;
+      suppressLatePlaybackBanner(detail);
       if (
         detail.type === "notification.token" &&
         typeof detail.token === "string" &&

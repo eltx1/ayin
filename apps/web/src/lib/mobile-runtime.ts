@@ -14,7 +14,9 @@ import {
   validMobileAnalytics,
   type MobileEventName,
   type MobileInfo,
+  type MobileNativeEvent,
 } from "./mobile-bridge";
+import { hasLegacyAndroidAudioFocus } from "./native-shell-bridge";
 import {
   emptyNotificationPreferences,
   parseMobileConfig,
@@ -760,6 +762,25 @@ export function nativeBannerEnabled() {
     !mobileRestricted()
   );
 }
+// On installed Android shells a banner admitted on a browse page can finish
+// SDK initialization *after* the player hid it. The native SDK emits ad.request
+// before loading the view and ad.loaded when it becomes visible. Recheck both
+// even if the original browse component or bridge promise is already gone.
+export function suppressLatePlaybackBanner(event: MobileNativeEvent): void {
+  if (
+    event.format !== "banner" ||
+    (event.type !== "ad.request" && event.type !== "ad.loaded") ||
+    !hasLegacyAndroidAudioFocus()
+  )
+    return;
+  if (
+    mobileConfigurationBusy() ||
+    !["home", "search", "channel"].includes(mobileScreenName(window.location.pathname))
+  ) {
+    void requestMobile("ads.hideBanner").catch(() => undefined);
+  }
+}
+
 /** A rejected bridge command can mean the SDK is still starting. Successful
  * handoff includes loading and no-fill; the native SDK owns network retries. */
 export function mountBrowseBanner(path: string): () => void {
