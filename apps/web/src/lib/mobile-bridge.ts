@@ -53,6 +53,7 @@ export interface MobileInfo {
 }
 export interface MobileNativeEvent {
   type: string;
+  format?: string;
   token?: string;
   recipientAccountId?: string;
   route?: string;
