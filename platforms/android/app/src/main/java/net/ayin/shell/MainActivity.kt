@@ -2,8 +2,6 @@ package net.ayin.shell
 
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.util.Rational
 import android.content.ComponentCallbacks2
@@ -87,15 +85,12 @@ class MainActivity : AppCompatActivity() {
     private var incomingVideo: Uri? = null
     private var sourceDialog: AlertDialog? = null
     private var mediaPlaying = false
-    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    private var audioFocus: AudioFocusRequest? = null
     private var sharePresenting = false
     private var noisyReceiverRegistered = false
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                 pauseMedia()
-                abandonAudioFocus()
             }
         }
     }
@@ -189,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         mobileRuntime.pause()
         if (!isInPictureInPictureMode) {
             emitLifecycle("pause")
-            if (BuildConfig.SHELL_PLATFORM == "android") { pauseMedia(); abandonAudioFocus() }
+            if (BuildConfig.SHELL_PLATFORM == "android") pauseMedia()
             webView.onPause()
         }
         CookieManager.getInstance().flush()
@@ -199,7 +194,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         if (BuildConfig.SHELL_PLATFORM == "android") pauseMedia()
-        abandonAudioFocus()
         emitLifecycle("stop")
         CookieManager.getInstance().flush()
         debugLog("lifecycle=stop")
@@ -222,7 +216,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         cancelFileSelection()
-        abandonAudioFocus()
         if (noisyReceiverRegistered) {
             unregisterReceiver(noisyReceiver)
             noisyReceiverRegistered = false
@@ -394,6 +387,7 @@ class MainActivity : AppCompatActivity() {
 
               const bridge = Object.freeze({
                 getPlatform: () => $platform,
+                webViewOwnsAudioFocus: true,
                 openExternal: (url) => send({ type: 'openExternal', url: String(url).slice(0, 2048) }),
                 setFullscreen: (enabled) => send({ type: 'setFullscreen', enabled: Boolean(enabled) }),
                 notifyPlaybackState: (state) => send({ type: 'notifyPlaybackState', state: String(state).slice(0, 64) })
@@ -511,10 +505,11 @@ class MainActivity : AppCompatActivity() {
             "notifyPlaybackState" -> {
                 val state = payload.optString("state").take(MAX_PLAYBACK_STATE_LENGTH)
                 runOnUiThread {
-                    webView.keepScreenOn = state == "playing"
+                    // WebView owns the media session. A second focus request here can
+                    // interrupt that same WebView when playback starts or is unmuted.
                     mediaPlaying = state == "playing"
-                    if (mediaPlaying) requestAudioFocus() else abandonAudioFocus()
-                    mobileRuntime.playback(state == "playing")
+                    webView.keepScreenOn = mediaPlaying
+                    mobileRuntime.playback(mediaPlaying)
                     debugLog("playback=$state")
                 }
             }
@@ -945,22 +940,6 @@ class MainActivity : AppCompatActivity() {
         mediaPlaying = false
         if (::mobileRuntime.isInitialized) mobileRuntime.playback(false)
         if (::webView.isInitialized) webView.keepScreenOn = false
-    }
-
-    private fun requestAudioFocus() {
-        if (BuildConfig.SHELL_PLATFORM != "android" || audioFocus != null) return
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
-            .setOnAudioFocusChangeListener { change ->
-                if (change < 0) runOnUiThread { pauseMedia(); abandonAudioFocus() }
-            }.build()
-        if (audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) audioFocus = request
-        else pauseMedia()
-    }
-
-    private fun abandonAudioFocus() {
-        audioFocus?.let { audioManager.abandonAudioFocusRequest(it) }
-        audioFocus = null
     }
 
     private fun enterVideoPip(done: (JSONObject?, String?) -> Unit) {
