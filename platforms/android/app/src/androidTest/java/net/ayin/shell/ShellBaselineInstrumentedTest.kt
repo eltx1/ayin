@@ -3,6 +3,7 @@ package net.ayin.shell
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.net.Uri
+import android.util.Base64
 import android.view.KeyEvent
 import android.webkit.CookieManager
 import androidx.lifecycle.Lifecycle
@@ -22,6 +23,45 @@ import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class ShellBaselineInstrumentedTest {
+    @Test
+    fun webViewKeepsPlayingWithSoundThroughMuteAndUnmute() {
+        if (BuildConfig.SHELL_PLATFORM != "android") return
+        // Local VP8 + Opus test pattern and quiet tone. Exercise the actual
+        // decoder, Android media session and production web message listener.
+        val clip = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("focus.webm").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+        launch().use { scenario ->
+            loadHarness(scenario)
+            assertTrue(awaitJsBoolean(scenario, "window.AyinNative.webViewOwnsAudioFocus === true"))
+            evaluateJavascript(scenario, """
+                (() => {
+                  const v = window.focusClip = document.createElement('video');
+                  document.body.appendChild(v);
+                  window.unexpectedPauses = 0;
+                  v.playsInline = true;
+                  v.onplaying = () => window.AyinNative.notifyPlaybackState('playing');
+                  v.onpause = () => {
+                    window.unexpectedPauses++;
+                    window.AyinNative.notifyPlaybackState('paused');
+                  };
+                  v.src = 'data:video/webm;base64,$clip';
+                  void v.play();
+                })()
+            """.trimIndent())
+            assertTrue(awaitJsBoolean(scenario, "focusClip.videoWidth > 0 && !focusClip.muted && focusClip.currentTime > 1.25", 12_000))
+            assertTrue(awaitActivity(scenario, predicate = { it.webView.keepScreenOn }))
+            for (muted in listOf(true, false, true, false)) {
+                evaluateJavascript(scenario, "window.beforeToggle = focusClip.currentTime; focusClip.muted = $muted; true")
+                assertTrue(awaitJsBoolean(scenario,
+                    "!focusClip.paused && !focusClip.error && focusClip.muted === $muted && " +
+                        "focusClip.currentTime > beforeToggle + 0.85 && unexpectedPauses === 0"))
+            }
+            evaluateJavascript(scenario, "focusClip.pause(); true")
+            assertTrue(awaitActivity(scenario, predicate = { !it.webView.keepScreenOn }))
+            assertTrue(awaitJsBoolean(scenario, "focusClip.paused && unexpectedPauses === 1"))
+        }
+    }
+
     @Test
     fun explicitSourceCleanupRejectsArgumentsAndPreservesSourceOnSessionReset() {
         if (BuildConfig.SHELL_PLATFORM != "android") return
