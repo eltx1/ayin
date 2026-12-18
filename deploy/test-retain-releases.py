@@ -62,6 +62,24 @@ class Retention(unittest.TestCase):
         self.assertFalse(self.releases[1].exists())
         self.assertTrue(all(x.exists() for x in self.releases[3:]))
 
+    def test_batch_must_match_preview_and_active_version(self):
+        r.prune(self.home, preview=True)
+        plan = self.home / '.release-sources.git/retention-plan'
+        digest = plan.read_text().split()[0]
+        self.current.unlink()
+        self.current.symlink_to(self.releases[8])
+        with self.assertRaises(RuntimeError):
+            r.prune(self.home, apply=True, batch=digest)
+        self.current.unlink()
+        self.current.symlink_to(self.releases[9])
+        (self.releases[1]/'.env').write_text('protected')
+        r.prune(self.home, apply=True, batch=digest)
+        self.assertTrue(self.releases[1].is_dir())
+        self.assertFalse(self.releases[0].exists())
+        self.assertTrue(all(x.is_dir() for x in self.releases[5:]))
+        with self.assertRaises(RuntimeError):
+            r.prune(self.home, apply=True, batch=digest)
+
     def test_unavailable_history_or_health(self):
         (self.repo / ".git").rename(self.repo / "offline")
         with self.assertRaises(Exception):

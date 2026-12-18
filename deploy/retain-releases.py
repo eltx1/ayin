@@ -17,6 +17,7 @@ NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z-([0-9a-f]{12})")
 SHA = re.compile(r"[0-9a-f]{40}")
 GENERATED = re.compile(r"(?:node_modules|apps/(?:web/\.next|[\w-]+/(?:node_modules|dist))|packages/[\w-]+/(?:node_modules|dist)|packages/db/(?:src/)?generated)")
 KEEP = 5
+BATCH = 20
 
 
 def require(condition):
@@ -135,7 +136,35 @@ def healthy():
             client.close()
 
 
-def prune(home, previous=None, apply=False, limit=0):
+def fingerprint(current, paths):
+    names = [current.name, *(p.name for p in paths)]
+    return hashlib.sha256("\n".join(names).encode()).hexdigest()[:20]
+
+
+def plan_batches(store, current, eligible):
+    output = []
+    for index in range(0, len(eligible), BATCH):
+        group = eligible[index:index+BATCH]
+        digest = fingerprint(current, group)
+        output.append(" ".join([digest, *(x.name for x in group)]))
+        print(digest, len(group), group[0].name[:8], group[-1].name[:8], flush=True)
+    temp = store / "retention-plan.new"
+    with temp.open("x") as stream:
+        stream.write("\n".join(output))
+    temp.replace(store / "retention-plan")
+
+
+def select_batch(store, current, candidates, digest):
+    require(re.fullmatch("[0-9a-f]{20}", digest))
+    rows = (store / "retention-plan").read_text().splitlines()
+    (selected,) = [r.split()[1:] for r in rows if r.startswith(digest+" ")]
+    group = [p for p in candidates if p.name in selected]
+    require(0 < len(group) == len(selected) <= BATCH)
+    require(fingerprint(current, group) == digest)
+    return group
+
+
+def prune(home, previous=None, apply=False, limit=0, batch=None, preview=False):
     root = home / "htdocs/releases"
     live = home / "htdocs/current"
     current = live.resolve(strict=True)
@@ -155,19 +184,24 @@ def prune(home, previous=None, apply=False, limit=0):
                 protected.add(root / target.relative_to(root).parts[0])
     candidates = [x for x in reversed(releases) if x not in protected and x < current]
     print("Found", len(releases), "Protected", len(releases)-len(candidates), flush=True)
+    if batch:
+        candidates = select_batch(store, current, candidates, batch)
+        print("Batch", batch, len(candidates), flush=True)
     if not candidates:
         return
     revisions = history(store, current)
     require(commit(current) in revisions)
     print("Verified recovery history", len(revisions), flush=True)
     counts = Counter()
+    eligible = []
     mounts = [Path(row.split()[4]) for row in Path("/proc/self/mountinfo").read_text().splitlines()]
     for i, path in enumerate(candidates):
         if limit and counts["eligible"] >= limit:
             break
-        if i % 20 == 0:
+        if i % BATCH == 0:
             healthy()
-            print("Reviewed", i, dict(counts), flush=True)
+            if i:
+                print("Reviewed", i, dict(counts), flush=True)
         try:
             sha = commit(path)
             if sha not in revisions:
@@ -183,15 +217,20 @@ def prune(home, previous=None, apply=False, limit=0):
             counts["unverified"] += 1
             continue
         counts["eligible"] += 1
+        eligible.append(path)
         if apply:
             require(live.resolve(strict=True) == current and owned_directory(path))
             require(path.parent == root and commit(path) == sha and path not in protected)
             if path in busy(root):
                 counts["in_use"] += 1
                 continue
+            healthy()
+            print("Removing verified build", path.name, flush=True)
             shutil.rmtree(path)
             counts["removed"] += 1
     healthy()
+    if preview:
+        plan_batches(store, current, eligible)
     print("Complete", dict(counts), flush=True)
 
 
@@ -201,14 +240,22 @@ def main():
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--previous")
     parser.add_argument("--in-deploy", action="store_true")
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--batch")
+    parser.add_argument("--keep", type=int, default=KEEP, choices=[KEEP])
     args = parser.parse_args()
-    require(os.getuid() != 0 and owned_directory(HOME) and args.limit >= 0)
+    require(os.getuid() != 0 and owned_directory(HOME) and 0 <= args.limit <= BATCH)
+    if args.apply:
+        require(not args.preview and bool(args.batch) != args.in_deploy)
+        require(args.limit == (1 if args.in_deploy else BATCH))
+    else:
+        require(not args.in_deploy and not args.batch)
     os.umask(0o077)
     lock = HOME / ".deploy.lock"
     fd = 9 if args.in_deploy else os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
     require(os.path.samestat(lock.lstat(), os.fstat(fd)) and stat.S_ISREG(os.fstat(fd).st_mode))
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    prune(HOME, args.previous, args.apply, args.limit)
+    prune(HOME, args.previous, args.apply, args.limit, args.batch, args.preview)
 
 
 if __name__ == "__main__":

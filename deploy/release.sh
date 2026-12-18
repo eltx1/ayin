@@ -240,7 +240,7 @@ printf 'Previous release: %s\n' "${previous_release:-none}"
 # Run only after every health check and under the existing deployment lock.
 # A storage maintenance failure must never roll back a healthy release.
 if [[ "$AYIN_RELEASES_DIR" == /home/ayin/htdocs/releases && "$AYIN_CURRENT_LINK" == /home/ayin/htdocs/current ]]; then
-  if ! /usr/bin/python3 -I deploy/retain-releases.py --in-deploy --apply --previous "$previous_release"; then
+  if ! /usr/bin/python3 -I deploy/retain-releases.py --in-deploy --apply --keep 5 --limit 1 --previous "$previous_release"; then
     echo "warning: AYIN release retention stopped. Check disk usage and the protected releases." >&2
   fi
 fi
