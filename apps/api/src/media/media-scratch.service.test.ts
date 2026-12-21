@@ -6,6 +6,8 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
+  link,
   rm,
   symlink,
   utimes,
@@ -20,6 +22,8 @@ import {
   linuxProcessStart,
   localProcessUsesDirectory,
 } from "./media-scratch.service.js";
+
+import { createRenditionDirectory, hasScratchMount } from "./media-scratch-files.js";
 
 const ready = () => Promise.resolve({ status: "READY", leaseOwner: null, leaseExpiresAt: null });
 const marker = ".ayin-scratch-owner.json";
@@ -84,11 +88,72 @@ describe("automatic local media scratch lifecycle", () => {
   it("removes the whole owned directory immediately, including local inputs and nested renditions", async () => {
     const scratch = makeScratch();
     const directory = await scratch.create(randomUUID(), randomUUID());
-    await mkdir(join(directory, "hls"));
-    await writeFile(join(directory, "hls", "1.ts"), "segment");
+    await mkdir(join(directory, "hls", "360p"), { recursive: true });
+    await writeFile(join(directory, "hls", "360p", "segment-000001.ts"), "segment");
     await writeFile(join(directory, "input.mp4"), "source");
     await scratch.release(directory);
     expect(await readdir(root)).toEqual([]);
+  });
+  it("preserves a replaced attempt even if the original ownership marker is copied", async () => {
+    const scratch = makeScratch();
+    const directory = await scratch.create(randomUUID(), randomUUID());
+    const contents = await readFile(join(directory, marker));
+    await rename(directory, directory + "-original");
+    await mkdir(directory);
+    await writeFile(join(directory, marker), contents);
+    await writeFile(join(directory, "canonical.mp4"), "replacement");
+    await expect(scratch.seal(directory)).rejects.toThrow("replaced");
+    await scratch.release(directory);
+    expect(await readFile(join(directory, "canonical.mp4"), "utf8")).toBe("replacement");
+  });
+  it("preserves a changed owner instead of overwriting it on seal", async () => {
+    const scratch = makeScratch();
+    const directory = await scratch.create(randomUUID(), randomUUID());
+    await writeFile(join(directory, marker), "{}");
+    await writeFile(join(directory, "canonical.mp4"), "private");
+    await expect(scratch.seal(directory)).rejects.toThrow("owner changed");
+    await scratch.release(directory);
+    expect(await readFile(join(directory, "canonical.mp4"), "utf8")).toBe("private");
+  });
+  it("keeps unknown files, hard links and directory links out of cleanup", async () => {
+    const scratch = makeScratch();
+    for (const entry of ["db.dump.age", "canonical.mp4", "hls"]) {
+      const directory = await scratch.create(randomUUID(), randomUUID());
+      const external = join(root, "outside-" + entry);
+      await writeFile(external, "untouched");
+      const target = join(directory, entry);
+      if (entry === "hls") await symlink(external, target);
+      else if (entry === "canonical.mp4") await link(external, target);
+      else await writeFile(target, "untouched");
+      await scratch.release(directory);
+      expect(await readFile(target, "utf8")).toBe("untouched");
+      expect(await readFile(external, "utf8")).toBe("untouched");
+      expect(await readdir(directory)).toContain(marker);
+    }
+  });
+  it("never wipes a pre-existing rendition destination", async () => {
+    const directory = join(root, "hls", "360p");
+    await createRenditionDirectory(directory);
+    await writeFile(join(directory, "index.m3u8"), "keep");
+    await expect(createRenditionDirectory(directory)).rejects.toMatchObject({ code: "EEXIST" });
+    expect(await readFile(join(directory, "index.m3u8"), "utf8")).toBe("keep");
+  });
+  it("recognizes nested and escaped mounts and fails closed on malformed mountinfo", () => {
+    const mount = (target: string) => "4 2 0:1 / " + target + " rw - tmpfs tmpfs rw\n";
+    expect(hasScratchMount("/job space", mount("/job\\040space/hls"))).toBe(true);
+    expect(hasScratchMount("/job", mount("/job"))).toBe(true);
+    expect(hasScratchMount("/job", mount("/jobs"))).toBe(false);
+    expect(hasScratchMount("/job", "")).toBe(true);
+  });
+  it("rejects an arbitrary early removal and leaves the working canonical in place", async () => {
+    const scratch = makeScratch();
+    const directory = await scratch.create(randomUUID(), randomUUID());
+    const canonical = join(directory, "canonical.mp4");
+    await writeFile(canonical, "verified");
+    await expect(scratch.discardLocalCopy(directory, canonical)).rejects.toThrow();
+    await expect(scratch.discardLocalCopy(directory, join(root, "input.mp4"))).rejects.toThrow();
+    expect(await readFile(canonical, "utf8")).toBe("verified");
+    await scratch.release(directory);
   });
   it("logs a failed immediate delete and retries automatically without a new upload", async () => {
     const scratch = makeScratch();
@@ -170,6 +235,7 @@ describe("automatic local media scratch lifecycle", () => {
     expect(await readdir(root)).toEqual([]);
   });
   it.each([
+    { status: "NEW_UNRECOGNIZED_STATE", leaseOwner: null, leaseExpiresAt: null },
     { status: "PROCESSING", leaseOwner: null, leaseExpiresAt: new Date(0) },
     { status: "READY", leaseOwner: "still-owned", leaseExpiresAt: null },
     { status: "READY", leaseOwner: null, leaseExpiresAt: new Date(Date.now() + 60_000) },

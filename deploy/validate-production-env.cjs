@@ -109,7 +109,32 @@ try {
 
 requireExact(webEnv, "NODE_ENV", "production", "web.env");
 const webApiUrl = requireHttpsUrl(webEnv, "NEXT_PUBLIC_API_BASE_URL", "web.env");
-requireHttpsUrl(webEnv, "NEXT_PUBLIC_MEDIA_BASE_URL", "web.env");
+requireExact(webEnv, "NEXT_PUBLIC_MEDIA_BASE_URL", "https://media.ayin.stream", "web.env");
+const scratch = apiEnv.MEDIA_PROCESSING_WORKDIR?.trim();
+if (scratch) {
+  const path = require("node:path");
+  const location = path.resolve(scratch);
+  const protectedRoots = [
+    "/home/ayin/htdocs",
+    "/home/ayin/env",
+    "/home/ayin/backup-runtime",
+    "/home/ayin/backup-status",
+    "/home/ayin/.release-sources.git",
+    "/var/lib/postgresql",
+  ];
+  if (
+    !path.isAbsolute(scratch) ||
+    location === "/" ||
+    location === "/tmp" ||
+    protectedRoots.some(
+      (root) =>
+        location === root || location.startsWith(root + "/") || root.startsWith(location + "/"),
+    )
+  )
+    fail(
+      "api.env: MEDIA_PROCESSING_WORKDIR must be a dedicated absolute path outside deployments, secrets, databases and backups",
+    );
+}
 
 for (const [key, value] of Object.entries(webEnv)) {
   if (value && /(?:SECRET|PASSWORD|TOKEN|PRIVATE_KEY|ACCESS_KEY)/i.test(key)) {

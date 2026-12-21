@@ -1,10 +1,11 @@
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Injectable } from "@nestjs/common";
 
 import type { PlannedMediaRendition } from "./media-architecture-v2.js";
 import { parseHlsMediaPlaylistSegments } from "./media-hls-manifest.js";
+import { createRenditionDirectory } from "./media-scratch-files.js";
 import { runBoundedMediaProcess } from "./media-process-runner.js";
 import { resolveMediaProcessingTimeouts } from "./media-processing-timeouts.js";
 
@@ -31,8 +32,7 @@ export class MediaHlsTranscoderService {
   private readonly ffmpegTimeoutMs = resolveMediaProcessingTimeouts().ffmpegMs;
 
   async transcode(input: HlsTranscodeInput): Promise<HlsTranscodeResult> {
-    await rm(input.outputDirectory, { recursive: true, force: true });
-    await mkdir(input.outputDirectory, { recursive: true });
+    await createRenditionDirectory(input.outputDirectory);
     const playlistPath = join(input.outputDirectory, "index.m3u8");
     const segmentPattern = join(input.outputDirectory, "segment-%06d.ts");
     const args = buildHlsFfmpegArgs({ ...input, playlistPath, segmentPattern });

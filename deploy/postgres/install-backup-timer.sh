@@ -19,16 +19,22 @@ id "$APP_USER" >/dev/null 2>&1 || fail "required Linux user '$APP_USER' does not
 [[ -f "$UNIT_SOURCE/ayin-postgres-backup.service" && -f "$UNIT_SOURCE/ayin-postgres-backup.timer" ]] || fail "backup systemd units are missing from the active release"
 
 needs_packages=0
-for command in age aws jq; do
+if ! command -v aws >/dev/null && ! /usr/bin/python3 -I -c "import boto3" 2>/dev/null; then
+  needs_packages=1
+fi
+for command in age jq; do
   command -v "$command" >/dev/null 2>&1 || needs_packages=1
 done
 if (( needs_packages == 1 )); then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y age awscli jq
+  apt-get install -y --no-remove age python3-boto3 jq
 fi
 
-for command in age aws flock ionice jq pg_dump pg_restore psql systemctl; do
+if ! command -v aws >/dev/null && ! /usr/bin/python3 -I -c "import boto3" 2>/dev/null; then
+  fail "missing R2 client"
+fi
+for command in age flock ionice jq pg_dump pg_restore psql systemctl; do
   command -v "$command" >/dev/null 2>&1 || fail "required command '$command' is missing"
 done
 

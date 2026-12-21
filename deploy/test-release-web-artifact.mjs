@@ -32,6 +32,7 @@ function fixture(mode) {
     writeFileSync(join(commands, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`, {
       mode: 0o755,
     });
+  executable("date", "printf '20261215T120000Z\\n'");
   executable(
     "git",
     `
@@ -58,11 +59,15 @@ fi`,
   );
   executable("corepack", 'printf "corepack %s\\n" "$*" >> "$TEST_LOG"');
   executable("pnpm", 'printf "pnpm %s\\n" "$*" >> "$TEST_LOG"');
-  executable("curl", 'printf "curl\\n" >> "$TEST_LOG"');
+  executable(
+    "curl",
+    'printf "curl\\n" >> "$TEST_LOG"; if [[ "$*" == *--write-out* ]]; then printf 200; fi',
+  );
   executable(
     "pm2",
     `
 printf 'pm2 %s\\n' "$*" >> "$TEST_LOG"
+if [[ "$TEST_MODE" == rollback && "$1" == start && "$(readlink "$TEST_CURRENT")" != "$TEST_PREVIOUS" ]]; then exit 1; fi
 if [[ "$1" == pid ]]; then printf '123\\n'; fi`,
   );
   const webEnv = join(directory, "web.env");
@@ -123,6 +128,14 @@ for (const mode of ["invalid", "valid"]) {
         assert.ok(log.indexOf("web-build-artifact.mjs install") < log.indexOf("db:migrate:deploy"));
         assert.ok(log.indexOf("db:migrate:deploy") < log.indexOf("pm2 "));
         assert.notEqual(readlinkSync(state.current), state.previous);
+        for (const worker of [
+          "ayin-media-worker",
+          "ayin-analytics-worker",
+          "ayin-warehouse-worker",
+        ]) {
+          assert.ok(log.includes("pm2 delete " + worker));
+          assert.ok(log.includes("pm2 pid " + worker));
+        }
       }
     } finally {
       rmSync(state.directory, { recursive: true, force: true });
@@ -154,4 +167,34 @@ test("release requires a Web artifact instead of falling back to a host compilat
   const result = spawnSync("bash", [release, sha], { encoding: "utf8" });
   assert.equal(result.status, 64);
   assert.match(result.stderr, /verified-web-archive/);
+});
+
+test("a release name collision cannot erase an existing directory", (t) => {
+  const state = fixture("valid");
+  t.after(() => rmSync(state.directory, { recursive: true, force: true }));
+  const occupied = join(state.root, "20261215T120000Z-" + sha.slice(0, 12));
+  mkdirSync(occupied);
+  writeFileSync(join(occupied, "keep"), "original");
+  const result = spawnSync("bash", [release, sha, state.artifact, digest], {
+    env: state.env,
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(readFileSync(join(occupied, "keep"), "utf8"), "original");
+  assert.equal(readlinkSync(state.current), state.previous);
+});
+
+test("failed activation restores the prior application and never rotates releases", (t) => {
+  const state = fixture("rollback");
+  t.after(() => rmSync(state.directory, { recursive: true, force: true }));
+  const result = spawnSync("bash", [release, sha, state.artifact, digest], {
+    env: state.env,
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(result.status, 70, result.stderr);
+  assert.match(result.stderr, /Application rollback succeeded/);
+  assert.equal(readlinkSync(state.current), state.previous);
+  assert.doesNotMatch(result.stdout, /Deployed |Removing verified build/);
 });

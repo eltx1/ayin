@@ -7,7 +7,8 @@ AYIN production PostgreSQL currently runs on the application EC2 host. This task
 - **RPO target:** 24 hours. The timer runs daily with a bounded random delay, so the operational alert threshold is 26 hours since the last verified backup.
 - **RTO target:** 4 hours for database recovery to a prepared recovery host, excluding a separate media-object recovery incident.
 - **Frequency:** one verified logical backup every day.
-- **Retention:** 35 days by default. Cleanup runs only after a new backup has been uploaded and independently verified.
+- Automatic expiry is off by default. The configured window defaults to 35 days
+  once independently authorized and enabled in the private backup configuration.
 - **Owner:** AYIN production operations / the on-call operator with access to the backup R2 credentials and the separately held age recovery identity.
 
 These are operational targets, not a claim of point-in-time recovery. WAL archiving is not enabled by Task 44, so the RPO remains bounded by the daily logical-backup interval.
@@ -78,7 +79,12 @@ Every attempt emits structured journal events and writes:
 
 A non-zero systemd unit result, `status=failure`, or a stale/missing success older than 26 hours is an alert condition. The timer is persistent, so a missed scheduled run is started after the host returns.
 
-Retention deletion is intentionally conservative: it happens only after a newly uploaded backup passed remote integrity verification, and only keys matching the AYIN backup naming contract older than the configured retention window are eligible.
+Keep `BACKUP_EXPIRY_ENABLED=false` in `backup.env` unless the operator separately
+approves expiring database backups. Only a single exact `BACKUP_EXPIRY_ENABLED=true`
+entry in this private file opts in. A newly uploaded backup must first pass remote
+integrity verification. Only keys in the dedicated database bucket matching the
+AYIN backup naming contract older than the configured window are eligible. Review
+bucket lifecycle policies separately, as they operate outside the script.
 
 ## Daily automation
 

@@ -61,12 +61,18 @@ if [[ -L "$AYIN_CURRENT_LINK" ]]; then
   previous_release="$(readlink -f "$AYIN_CURRENT_LINK" || true)"
 fi
 
+# Reserve a fresh directory first. A timestamp collision must never authorize cleanup.
+mkdir -- "$release_dir"
+created_inode="$(stat -c '%d:%i' -- "$release_dir")"
 cleanup_failed_release() {
-  if [[ -d "$release_dir" && "$(readlink -f "$AYIN_CURRENT_LINK" 2>/dev/null || true)" != "$release_dir" ]]; then
-    rm -rf "$release_dir"
+  if [[ -d "$release_dir" && ! -L "$release_dir" &&
+        "$(stat -c '%d:%i' -- "$release_dir")" == "$created_inode" &&
+        "$(readlink -f "$AYIN_CURRENT_LINK" 2>/dev/null || true)" != "$release_dir" ]] &&
+     ! grep -Fq " $release_dir" /proc/self/mountinfo && [[ -r /proc/self/mountinfo ]]; then
+    rm -rf --one-file-system -- "$release_dir"
   fi
 }
-trap cleanup_failed_release ERR
+trap cleanup_failed_release EXIT
 
 check_health() {
   local name="$1"
@@ -83,19 +89,23 @@ check_health() {
   return 1
 }
 
-check_media_worker() {
+check_workers() {
   local attempt
-  local pid
-  for ((attempt = 1; attempt <= AYIN_HEALTH_RETRIES; attempt += 1)); do
-    pid="$(pm2 pid ayin-media-worker 2>/dev/null | tr -d '[:space:]' || true)"
-    if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
-      echo "media worker process check passed"
-      return 0
+  local pid worker
+  for worker in ayin-media-worker ayin-analytics-worker ayin-warehouse-worker; do
+    for ((attempt = 1; attempt <= AYIN_HEALTH_RETRIES; attempt += 1)); do
+      pid="$(pm2 pid "$worker" 2>/dev/null || true)"
+      if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+        break
+      fi
+      sleep "$AYIN_HEALTH_DELAY_SECONDS"
+    done
+    if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
+      echo "error: $worker is not running" >&2
+      return 1
     fi
-    sleep "$AYIN_HEALTH_DELAY_SECONDS"
   done
-  echo "error: ayin-media-worker is not running" >&2
-  return 1
+  echo "AYIN worker process checks passed"
 }
 
 check_rollback_api_health() {
@@ -127,6 +137,8 @@ activate_current_application() {
   # Recreate every AYIN process so a release can safely change its script path or arguments.
   pm2 delete ayin-web >/dev/null 2>&1 || true
   pm2 delete ayin-api >/dev/null 2>&1 || true
+  pm2 delete ayin-analytics-worker >/dev/null 2>&1 || true
+  pm2 delete ayin-warehouse-worker >/dev/null 2>&1 || true
   pm2 delete ayin-media-worker >/dev/null 2>&1 || true
 
   if ! pm2 start "$AYIN_CURRENT_LINK/deploy/ecosystem.config.cjs"; then
@@ -222,6 +234,17 @@ node deploy/web-build-artifact.mjs install "$release_dir" "$GIT_SHA" "$WEB_BUILD
 # Apply forward-only migrations only after the exact release candidate has built successfully.
 node deploy/run-with-env.cjs "$AYIN_API_ENV_FILE" corepack pnpm db:migrate:deploy
 
+# Snapshot generated files before any runtime writes. Missing proof protects a build.
+production_layout=false
+if [[ "$AYIN_RELEASES_DIR" == /home/ayin/htdocs/releases && "$AYIN_CURRENT_LINK" == /home/ayin/htdocs/current ]]; then
+  production_layout=true
+  if ! /usr/bin/python3 -I deploy/retain-releases.py --in-deploy --record "$release_dir" --previous "$previous_release"; then
+    echo "warning: AYIN build inventory unavailable. Retention will fail closed." >&2
+  fi
+fi
+
+# From the switch onward retain failed activations for diagnosis and rollback.
+trap - EXIT
 ln -sfn "$release_dir" "${AYIN_CURRENT_LINK}.next"
 mv -Tf "${AYIN_CURRENT_LINK}.next" "$AYIN_CURRENT_LINK"
 
@@ -229,10 +252,17 @@ if ! activate_current_application; then
   rollback_after_failure "Application activation failed after switching the release symlink."
 fi
 
-if ! check_health "web" "$AYIN_WEB_HEALTH_URL" || ! check_health "api readiness" "$AYIN_API_HEALTH_URL" || ! check_media_worker; then
+if ! check_health "web" "$AYIN_WEB_HEALTH_URL" || ! check_health "api readiness" "$AYIN_API_HEALTH_URL" || ! check_workers; then
   rollback_after_failure "Deployment health checks failed."
 fi
 
-trap - ERR
 printf 'Deployed %s to %s\n' "$GIT_SHA" "$release_dir"
 printf 'Previous release: %s\n' "${previous_release:-none}"
+
+# Run only after every health check and under the existing deployment lock.
+# A storage maintenance failure must never roll back a healthy release.
+if [[ "$production_layout" == true ]]; then
+  if ! /usr/bin/python3 -I deploy/retain-releases.py --in-deploy --apply --keep 5 --limit 3 --previous "$previous_release"; then
+    echo "warning: AYIN release retention stopped. Check disk usage and the protected releases." >&2
+  fi
+fi

@@ -1,5 +1,5 @@
 import { capturedMediaClaim } from "./media-output-attempt.js";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { MediaProcessingJob } from "@ayin/db";
@@ -26,6 +26,7 @@ import { MediaHlsTranscoderService } from "./media-hls-transcoder.service.js";
 import { assertJobInputIntegrity } from "./media-processing-integrity.js";
 import { MediaProcessingLifecycleService } from "./media-processing-lifecycle.service.js";
 import { MediaProcessingStorageService } from "./media-processing-storage.service.js";
+import { assertNoMounts, removeScratchEntry } from "./media-scratch-files.js";
 import type { MediaProbeMetadata } from "./media-probe.js";
 
 @Injectable()
@@ -138,6 +139,7 @@ export class MediaAdaptiveProcessingService {
         });
 
         const renditionDirectory = join(input.workDirectory, "hls", rendition.identity);
+        let packagedHere = false;
         try {
           const packaged = await this.transcoder.transcode({
             canonicalPath: input.canonicalPath,
@@ -148,6 +150,7 @@ export class MediaAdaptiveProcessingService {
             segmentDurationSeconds: settings.segmentDurationSeconds,
             ...(input.signal ? { signal: input.signal } : {}),
           });
+          packagedHere = true;
           await assertScratchActualWithinLimit(
             input.canonicalPath,
             packaged.playlistSizeBytes +
@@ -218,7 +221,14 @@ export class MediaAdaptiveProcessingService {
             }),
           );
         } finally {
-          await rm(renditionDirectory, { recursive: true, force: true }).catch(() => undefined);
+          if (packagedHere) {
+            try {
+              await assertNoMounts(input.workDirectory);
+              await removeScratchEntry(renditionDirectory, "hls/" + rendition.identity);
+            } catch {
+              this.logger.warn("media_scratch.rendition_cleanup_deferred");
+            }
+          }
         }
       }
 
@@ -231,7 +241,7 @@ export class MediaAdaptiveProcessingService {
       const hlsRoot = join(input.workDirectory, "hls");
       await mkdir(hlsRoot, { recursive: true });
       const masterPath = join(hlsRoot, "master.m3u8");
-      await writeFile(masterPath, master, { encoding: "utf8", flag: "w" });
+      await writeFile(masterPath, master, { encoding: "utf8", flag: "wx" });
 
       await this.requireOwnedStage(input.job, input.workerId, "HLS_MASTER_UPLOADING", 98);
       this.requireAdaptiveOwnership(

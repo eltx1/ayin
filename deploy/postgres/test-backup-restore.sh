@@ -33,6 +33,21 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Exercise the expiry gate using non-secret fixture settings. Never contact R2.
+(
+  source "$REPO_ROOT/deploy/postgres/backup-common.sh"
+  AYIN_BACKUP_ENV_FILE="$WORK_DIR/expiry.conf"
+  AYIN_BACKUP_R2_BUCKET="ayin-production-db-backups"
+  for setting in "" "BACKUP_EXPIRY_ENABLED=false" $'BACKUP_EXPIRY_ENABLED=true\nBACKUP_EXPIRY_ENABLED=false'; do
+    printf '%s\n' "$setting" > "$AYIN_BACKUP_ENV_FILE"
+    if ayin_backup_expiry_approved; then exit 1; fi
+  done
+  printf '%s\n' "BACKUP_EXPIRY_ENABLED=true" > "$AYIN_BACKUP_ENV_FILE"
+  ayin_backup_expiry_approved
+  AYIN_BACKUP_R2_BUCKET="ayin-production-media"
+  if ayin_backup_expiry_approved; then exit 1; fi
+)
+
 age-keygen -o "$IDENTITY_FILE" >/dev/null 2>&1
 chmod 600 "$IDENTITY_FILE"
 AGE_RECIPIENT="$(age-keygen -y "$IDENTITY_FILE")"

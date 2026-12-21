@@ -393,3 +393,60 @@ When enabling it:
 `.github/workflows/cloudflare-production.yml` performs read-only public web, API health/readiness and media HTTPS verification after successful production deployment or manual dispatch. It has no Cloudflare API token and does not invoke the historical edge-sync or R2-bootstrap scripts. Existing operator-managed security, bot, DNS, TLS, CORS and lifecycle settings are therefore preserved during releases. Its version 4 proof records endpoint verification only, not configuration synchronization. Initial provisioning or later configuration changes remain separate explicitly authorized operations; `media.ayin.stream` belongs to R2 and must never be pointed at the application host.
 
 After the first controlled deployment, end-to-end verification and rollback test succeed, automation may be enabled without changing the application architecture.
+
+### AYIN release retention and storage evidence
+
+Use `node deploy/audit-storage.cjs` as the AYIN account for a read-only local inventory.
+It prints the live release name, complete and incomplete build counts, free bytes on
+the release volume, scratch file counts and logical bytes, backup configuration
+presence, local timer state and the latest local backup status if present.
+The count of complete builds checks detached HEAD, the Web build ID, the API and
+three worker entry points. It is a filesystem check only. Verify startup separately.
+Missing files or a cache-only directory do not consume any of the five reserved slots.
+The command queries systemd locally and does not start, enable or install services.
+It never invokes Git fetch, a cleanup operation, a DB connection or Cloudflare.
+A sealed attempt has finished local work. It can still have an active DB lease.
+Unverified, skipped or unmarked paths require investigation. The latest backup
+status alone cannot establish that the backup is restorable.
+
+The production release script records build output before activation. A fresh
+directory is reserved exclusively. A collision stops the deployment. After the
+switch, a failed activation restores the prior application without rotating
+older versions. The database stays on its forward migration path.
+
+Retirement of older releases is **off by default**. Only after operator approval,
+the dedicated AYIN account can opt in with a private, regular, single-link file
+`/home/ayin/.ayin-release-retention` (mode 0600) containing exactly
+`enable-v1-keep-5`. A different value disables retirement. No deployment
+creates the opt-in. The ordinary cleanup of a failed, newly created build and
+the media worker's own scratch cleanup have separate lifecycles.
+
+After a successful update, while still holding the deployment lock, the hook
+checks the active revision, web response, API, database, R2 configuration and
+matching media-worker heartbeat. It protects all incomplete directories, the
+five newest builds with the required files and
+follows the current build's recorded chain of up to four previous deployments.
+Rollback links, mounts, same-account process references, unexpected files, edited
+sources, missing records and unverified history retain a directory. Runtime
+image-cache entries matching Next's image format are allowed. Next.js keeps incremental
+fetch and route caches in its bounded memory cache. Public ad layout revalidation
+still runs every minute. The CI smoke test compares the release inventory before
+and after viewer requests including the web manifest and robots.txt. Inactive builds
+are checked against a full, non-shallow private Git recovery mirror and their
+recorded generated-file digest. Up to three verified older builds may retire
+per successful deployment. A maintenance failure leaves the healthy app online.
+A protected release can keep the count above five. Inspect warnings and free space.
+
+Legacy builds without a record are excluded from automatic retirement. For a
+separately approved maintenance review, `python3 -I deploy/retain-releases.py --preview`
+updates the local Git mirror and writes a plan, without removing builds. Check
+the printed names and inspect legacy build contents before approving any batch.
+An approved manual batch requires the opt-in, an active recorded release and the
+matching `--apply --batch <fingerprint> --limit 20` arguments. The plan binds
+the active release, candidate identities and generated contents. Re-preview
+after changes. Keep this command out of unattended jobs.
+
+The recovery mirror preserves source history. Immediate rollback uses the
+protected deployed trees. Recovery of older builds may require a rebuild and
+new checks once CI artifacts expire. Keep encrypted PostgreSQL restore drills,
+media recovery, environment files and backup storage independent from rotation.

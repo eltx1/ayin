@@ -257,3 +257,24 @@ for (const { name, api: settings, forwarding } of runtimeCases) {
     );
   });
 }
+
+test("production media must stay on the approved R2 origin with a separate temporary directory", (t) => {
+  for (const path of [
+    "/tmp",
+    "../tmp",
+    "/home/ayin/htdocs/current/work",
+    "/home/ayin/env",
+    "/home/ayin/backup-runtime/temp",
+    "/var/lib/postgresql/17",
+  ]) {
+    assert.equal(validate(fixture(t, { MEDIA_PROCESSING_WORKDIR: path })).status, 78);
+  }
+  assert.equal(
+    validate(fixture(t, { MEDIA_PROCESSING_WORKDIR: "/tmp/ayin-media-processing" })).status,
+    0,
+  );
+  assert.equal(
+    validate(fixture(t, {}, { NEXT_PUBLIC_MEDIA_BASE_URL: "https://api.ayin.stream" })).status,
+    78,
+  );
+});
