@@ -7,21 +7,22 @@ import {
   opendir,
   readFile,
   readlink,
-  realpath,
   rename,
   rm,
   rmdir,
 } from "node:fs/promises";
 import { hostname } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
+
+import { assertLocalDirectory, assertNoMounts, removeScratchEntry } from "./media-scratch-files.js";
 
 const MARKER = ".ayin-scratch-owner.json";
 const DIRECTORY = /^([a-f0-9-]{36})-([a-f0-9]{16})$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const MAX_DIRECTORIES = 256;
 const MIN_RETRY_AGE_MS = 60_000;
-const ACTIVE_STATUSES = new Set(["PROCESSING", "UPLOADING", "VERIFYING"]);
+const SETTLED_STATUSES = new Set(["READY", "FAILED", "CANCELLED", "QUEUED", "INTEGRITY_QUEUED"]);
 export const MEDIA_SCRATCH_SWEEP_MS = 5 * 60_000;
 
 type Owner = {
@@ -78,7 +79,7 @@ export class MediaScratchService {
     process.env.MEDIA_PROCESSING_WORKDIR?.trim() || "/tmp/ayin-media-processing",
   );
   private readonly instance = randomUUID();
-  private readonly active = new Set<string>();
+  private readonly active = new Map<string, { dev: number; ino: number }>();
   private readonly owners = new Map<string, Owner>();
   private sweeping = false;
   private entries: Dir | null = null;
@@ -98,7 +99,7 @@ export class MediaScratchService {
     await this.assertRoot();
     // Never erase a pre-existing directory just because its name matches.
     await mkdir(directory, { mode: 0o700 });
-    this.active.add(directory);
+    this.active.set(directory, await assertLocalDirectory(directory));
     try {
       const identity = await linuxIdentity();
       if (identity) {
@@ -123,12 +124,15 @@ export class MediaScratchService {
 
   /** Called only after all local media processes finish, before READY is committed. */
   async seal(directory: string): Promise<void> {
-    if (!this.active.has(directory)) throw new Error("Scratch attempt is not active");
+    const identity = this.active.get(directory);
+    if (!identity) throw new Error("Scratch attempt is not active");
+    await this.assertIdentity(directory, identity);
     const owner = this.owners.get(directory);
     if (!owner) {
       if (process.platform === "linux") throw new Error("Missing scratch owner");
       return;
     }
+    await this.assertOwner(directory, owner);
     const sealed = { ...owner, localWorkSettled: true };
     const temporary = join(directory, `.ayin-settled-${randomUUID()}.tmp`);
     try {
@@ -152,9 +156,32 @@ export class MediaScratchService {
     }
   }
 
-  async release(directory: string): Promise<void> {
-    if (!this.active.has(directory)) return;
+  // Early pressure relief uses the same ownership and mount guards as final cleanup.
+  async discardLocalCopy(directory: string, file: string) {
+    const identity = this.active.get(directory);
+    if (
+      !identity ||
+      file !== join(directory, basename(file)) ||
+      !/^(input\.[a-z0-9]+|canonical-verified\.mp4)$/.test(basename(file))
+    )
+      throw new Error("Unrecognized temporary media copy");
+    await this.assertIdentity(directory, identity);
+    const owner = this.owners.get(directory);
+    if (owner) await this.assertOwner(directory, owner);
     try {
+      await removeScratchEntry(file, basename(file));
+    } catch (error) {
+      if (!missing(error)) this.logger.warn("media_scratch.copy_cleanup_deferred");
+    }
+  }
+
+  async release(directory: string): Promise<void> {
+    const identity = this.active.get(directory);
+    if (!identity) return;
+    try {
+      await this.assertIdentity(directory, identity);
+      const owner = this.owners.get(directory);
+      if (owner) await this.assertOwner(directory, owner);
       await this.remove(directory);
     } catch (error) {
       this.logger.warn(
@@ -223,7 +250,7 @@ export class MediaScratchService {
           const job = await lookup(owner.jobId);
           if (
             !job ||
-            ACTIVE_STATUSES.has(job.status) ||
+            !SETTLED_STATUSES.has(job.status) ||
             job.leaseOwner ||
             (job.leaseExpiresAt && job.leaseExpiresAt.getTime() > Date.now())
           ) {
@@ -246,7 +273,12 @@ export class MediaScratchService {
             this.active.has(directory)
           )
             continue;
-          await this.assertRoot();
+          await this.assertIdentity(directory, initial);
+          const refreshed = await this.readOwner(directory, match[1]!, match[2]!);
+          if (!refreshed || JSON.stringify(refreshed) !== JSON.stringify(owner)) {
+            retained++;
+            continue;
+          }
           await this.remove(directory);
           removed++;
         } catch (error) {
@@ -282,8 +314,15 @@ export class MediaScratchService {
   }
 
   private async assertRoot() {
-    if (!(await lstat(this.root)).isDirectory() || (await realpath(this.root)) !== this.root)
-      throw new Error("Unsafe media scratch root");
+    await assertLocalDirectory(this.root);
+  }
+
+  private async assertIdentity(directory: string, expected: { dev: number; ino: number }) {
+    await this.assertRoot();
+    const actual = await assertLocalDirectory(directory);
+    if (actual.dev !== expected.dev || actual.ino !== expected.ino)
+      throw new Error("Scratch directory was replaced");
+    await assertNoMounts(directory);
   }
 
   protected async persistOwner(directory: string, owner: Owner): Promise<void> {
@@ -303,6 +342,20 @@ export class MediaScratchService {
     }
   }
 
+  private async assertOwner(directory: string, owner: Owner) {
+    const recorded = await this.readOwner(directory, owner.jobId, owner.claimHash);
+    if (
+      !recorded ||
+      recorded.instance !== this.instance ||
+      recorded.pid !== owner.pid ||
+      recorded.start !== owner.start ||
+      recorded.boot !== owner.boot ||
+      recorded.host !== owner.host ||
+      recorded.localWorkSettled !== owner.localWorkSettled
+    )
+      throw new Error("Scratch owner changed");
+  }
+
   private async readOwner(
     directory: string,
     jobId: string,
@@ -314,7 +367,13 @@ export class MediaScratchService {
     );
     try {
       const info = await file.stat();
-      if (!info.isFile() || info.size > 4096) return null;
+      if (
+        !info.isFile() ||
+        info.nlink !== 1 ||
+        (process.getuid && info.uid !== process.getuid()) ||
+        info.size > 4096
+      )
+        return null;
       const owner = JSON.parse(await file.readFile("utf8")) as Owner;
       return owner.version === 1 &&
         typeof owner.localWorkSettled === "boolean" &&
@@ -360,7 +419,7 @@ export class MediaScratchService {
   }
 
   protected async removeEntry(path: string): Promise<void> {
-    await rm(path, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+    await removeScratchEntry(path, basename(path));
   }
 }
 

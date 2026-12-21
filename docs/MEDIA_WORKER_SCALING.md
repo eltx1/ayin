@@ -164,3 +164,24 @@ sweeps. Legacy/unmarked directories require separate investigation; a crash befo
 the ownership marker is persisted can leave an empty directory, but the executor
 does not download media until marker creation has succeeded. No broad cron deletion
 of `/tmp`, release trees, or unrelated applications is used.
+
+### Local file ownership and publication
+
+The worker releases the downloaded input after the canonical R2 size/type check,
+before downloading a byte-verification copy. After adaptive work it persists the
+completion seal and attempts to release the remaining local payload before READY.
+A local unlink failure leaves the seal for retry and does not invalidate a verified
+R2 object. The final failure path still releases owned scratch.
+
+Use a dedicated absolute work root owned by the worker account without group or
+world write permissions. The deployment validator rejects overlap with AYIN
+release, environment, backup and PostgreSQL paths. The worker checks directory
+identity, marker ownership and nested Linux mounts. Cleanup accepts only known
+worker payload names and regular single-link files. Unexpected entries are
+retained for review. An existing rendition directory is never cleared for reuse.
+
+To verify an approved rollout, compare read-only storage inventories before a
+controlled upload, after READY and after the next five-minute sweep. Compare
+worker activity at the same time. The aggregate may include concurrent attempts.
+Check actual playback via the media domain using a bounded range request.
+Do not infer a clean local filesystem from a successful media response.

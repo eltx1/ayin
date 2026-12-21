@@ -1,5 +1,5 @@
 import { MediaScratchService } from "./media-scratch.service.js";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -192,6 +192,7 @@ async function requiredFixture(
   } as MediaProcessingJob;
   return {
     subject,
+    directory,
     job,
     queue,
     lifecycle,
@@ -298,4 +299,42 @@ it("does not commit READY if the durable local-work completion seal cannot be sa
   expect(f.queue.requeueAfterFailure).toHaveBeenCalledOnce();
   expect(f.storage.deleteObject).not.toHaveBeenCalled();
   expect(f.objects.has(f.sourceKey)).toBe(true);
+});
+
+it("frees local input before readback, cleans before READY and preserves both R2 objects", async () => {
+  const f = await requiredFixture();
+  let atReadback: string[] | undefined;
+  let atReady: string[] | undefined;
+  f.storage.downloadToFile.mockImplementation(async (key: string, path: string) => {
+    if (key === f.outputKey) atReadback = await readdir(join(path, ".."));
+    await writeFile(path, f.objects.get(key)!);
+  });
+  f.lifecycle.finalizeReady.mockImplementation(async () => {
+    atReady = await readdir(f.directory);
+    return { job: { status: "READY" } };
+  });
+  await f.subject.process(f.job, "claim");
+  expect(atReadback).toContain("canonical.mp4");
+  expect(atReadback).not.toContain("input.mp4");
+  expect(atReady).toEqual([]);
+  expect(f.objects.get(f.outputKey)?.equals(f.bytes)).toBe(true);
+  expect(f.objects.get(f.sourceKey)?.equals(f.bytes)).toBe(true);
+  expect(f.storage.deleteObject).not.toHaveBeenCalled();
+});
+
+it("a deferred local cleanup cannot requeue or delete the verified R2 output", async () => {
+  const f = await requiredFixture();
+  vi.spyOn(
+    MediaScratchService.prototype as unknown as { remove(path: string): Promise<void> },
+    "remove",
+  ).mockRejectedValueOnce(new Error("busy"));
+  await f.subject.process(f.job, "claim");
+  expect(f.lifecycle.finalizeReady).toHaveBeenCalledOnce();
+  expect(f.queue.requeueAfterFailure).not.toHaveBeenCalled();
+  expect(f.storage.deleteObject).not.toHaveBeenCalled();
+  const [claim] = await readdir(f.directory);
+  const owner = JSON.parse(
+    await readFile(join(f.directory, claim!, ".ayin-scratch-owner.json"), "utf8"),
+  );
+  expect(owner.localWorkSettled).toBe(true);
 });

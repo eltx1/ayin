@@ -56,6 +56,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Runtime fetch and route caches must not modify the sealed release tree.
+  // Keep Next's bounded memory cache and the existing public layout TTL.
+  experimental: { isrFlushToDisk: false },
   poweredByHeader: false,
   // Locale rewrites must retain the incoming origin and navigation headers.
   // NextURL aliases loopback hosts, which can turn an internal rewrite into

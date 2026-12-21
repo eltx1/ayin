@@ -1,7 +1,7 @@
 import { MediaUploadError } from "./media-upload-error.js";
 import { capturedMediaClaim } from "./media-output-attempt.js";
 import { execFile } from "node:child_process";
-import { copyFile, rm } from "node:fs/promises";
+import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -194,6 +194,8 @@ export class MediaProcessingExecutorService {
         throw new Error("The canonical R2 object failed size or content-type verification.");
       }
 
+      // R2 still owns the input. Avoid holding three large local files during readback.
+      await this.scratch.discardLocalCopy(workDirectory, inputPath);
       if (requiredIntegrity) {
         const produced = await hashMediaFile(outputPath, signal);
         const remotePath = join(workDirectory, "canonical-verified.mp4");
@@ -203,7 +205,7 @@ export class MediaProcessingExecutorService {
           signal,
         });
         const actual = await hashMediaFile(remotePath, signal);
-        await rm(remotePath, { force: true });
+        await this.scratch.discardLocalCopy(workDirectory, remotePath);
         if (
           actual.rootSha256 !== produced.rootSha256 ||
           actual.sizeBytes !== produced.sizeBytes ||
@@ -241,8 +243,6 @@ export class MediaProcessingExecutorService {
         );
       }
 
-      // Release the local source before adaptive work; the canonical MP4 is the normalized HLS input.
-      await rm(inputPath, { force: true }).catch(() => undefined);
       await this.adaptive.process({
         job,
         workerId,
@@ -251,6 +251,12 @@ export class MediaProcessingExecutorService {
         canonicalMetadata,
         ...(signal ? { signal } : {}),
       });
+
+      // Complete the local cleanup attempt before exposing READY. If unlink fails,
+      // the sealed claim is retried by the worker without re-encoding this video.
+      await this.scratch.seal(workDirectory);
+      await this.scratch.release(workDirectory);
+      workDirectory = null;
 
       if (
         !requiredIntegrity &&
@@ -262,8 +268,6 @@ export class MediaProcessingExecutorService {
         await this.storage.deleteObject(job.inputR2ObjectKey);
       }
 
-      // No local media work follows this durable seal; READY must never precede it.
-      await this.scratch.seal(workDirectory);
       const finalized = await this.lifecycle.finalizeReady({
         jobId: job.id,
         ...capturedMediaClaim(job),

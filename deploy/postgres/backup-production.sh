@@ -26,6 +26,7 @@ if [[ "${APP_ENV:-production}" == "test" ]]; then
 else
   ayin_load_production_database
   ayin_load_backup_storage
+  [[ "$AYIN_BACKUP_R2_BUCKET" == "ayin-production-db-backups" ]] || ayin_backup_fail "unexpected production database backup bucket"
 fi
 
 RUNTIME_DIR="${AYIN_BACKUP_RUNTIME_DIR:-/home/ayin/backup-runtime}"
@@ -213,7 +214,7 @@ if [[ -f "$REMOTE_VERIFY_DUMP" ]]; then
 fi
 
 CURRENT_STAGE="retention"
-if [[ "$STORAGE_MODE" == "r2" ]]; then
+if [[ "$STORAGE_MODE" == "r2" ]] && ayin_backup_expiry_approved; then
   CUTOFF_EPOCH="$(( $(date +%s) - AYIN_BACKUP_RETENTION_DAYS * 86400 ))"
   RETENTION_LISTING="$(ayin_r2 s3api list-objects-v2 \
     --bucket "$AYIN_BACKUP_R2_BUCKET" \

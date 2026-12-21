@@ -105,6 +105,16 @@ ayin_load_backup_storage() {
   (( AYIN_BACKUP_RETENTION_DAYS >= 7 && AYIN_BACKUP_RETENTION_DAYS <= 3650 )) || ayin_backup_fail "BACKUP_RETENTION_DAYS must be between 7 and 3650"
 }
 
+# Backup creation and expiry are independent. Release rotation never grants
+# permission to expire database backups. Treat missing or duplicate flags as off.
+ayin_backup_expiry_approved() {
+  local file="${AYIN_BACKUP_ENV_FILE:-/home/ayin/env/backup.env}" setting
+  [[ "${AYIN_BACKUP_R2_BUCKET:-}" == "ayin-production-db-backups" ]] || return 1
+  [[ -f "$file" && ! -L "$file" && -r "$file" ]] || return 1
+  setting="$(grep '^BACKUP_EXPIRY_ENABLED=' "$file")" || return 1
+  [[ "$setting" == "BACKUP_EXPIRY_ENABLED=true" ]]
+}
+
 ayin_r2() {
   AWS_ACCESS_KEY_ID="$AYIN_BACKUP_R2_ACCESS_KEY_ID" \
   AWS_SECRET_ACCESS_KEY="$AYIN_BACKUP_R2_SECRET_ACCESS_KEY" \

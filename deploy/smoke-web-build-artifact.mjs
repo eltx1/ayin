@@ -27,6 +27,28 @@ function run(command, args) {
   return result.stdout.trim();
 }
 
+async function stopServer() {
+  if (!server || server.exitCode !== null || server.signalCode !== null) return;
+  server.kill("SIGTERM");
+  const shutdown = setTimeout(() => server.kill("SIGKILL"), 5000);
+  shutdown.unref();
+  await serverExited;
+  clearTimeout(shutdown);
+}
+
+function buildInventory() {
+  // Apply the same rules used during release rotation to the deployed artifact.
+  // The worktree only contains test symlinks for dependencies and local build output.
+  return run("python3", [
+    "-I",
+    "-B",
+    "-c",
+    "import pathlib, runpy, sys; print(runpy.run_path(sys.argv[1])['generated_digest'](pathlib.Path(sys.argv[2])))",
+    join(repository, "deploy/retain-releases.py"),
+    candidate,
+  ]);
+}
+
 try {
   assert.equal(run("git", ["rev-parse", "HEAD"]).toLowerCase(), releaseSha.toLowerCase());
   run("git", ["worktree", "add", "--detach", candidate, releaseSha]);
@@ -65,7 +87,8 @@ try {
     envFile,
   ]);
 
-  // Use a released ephemeral loopback port. No production host or API is contacted by this smoke.
+  const initialBuild = buildInventory();
+  // Only send requests to the local server. It may request public page layout data.
   const reservation = createServer();
   reservation.listen(0, "127.0.0.1");
   await once(reservation, "listening");
@@ -120,6 +143,7 @@ try {
     "/studio",
     "/watch/artifact-smoke?kids=1",
     "/manifest.webmanifest",
+    "/robots.txt",
   ]) {
     const response = await fetch(`${origin}${route}`, {
       redirect: "manual",
@@ -147,17 +171,13 @@ try {
     }
     console.log(`Relocated Web artifact: ${route} returned 200`);
   }
+  await stopServer();
+  assert.equal(buildInventory(), initialBuild, "Viewer traffic changed the release inventory");
   // Keep the deployment source's public assets separate from the .next archive contract.
   assert.ok((await readFile(join(candidate, "apps/web/.next/BUILD_ID"), "utf8")).trim());
   console.log(`Production Web artifact startup and static-asset smoke passed for ${releaseSha}.`);
 } finally {
-  if (server && server.exitCode === null) {
-    server.kill("SIGTERM");
-    const timer = setTimeout(() => server.kill("SIGKILL"), 5000);
-    timer.unref();
-    await serverExited;
-    clearTimeout(timer);
-  }
+  await stopServer();
   if (worktreeAdded) run("git", ["worktree", "remove", "--force", candidate]);
   await rm(temporary, { recursive: true, force: true });
 }
