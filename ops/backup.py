@@ -109,7 +109,7 @@ def configure():
         sys.exit('R2 access check failed ' + type(err).__name__)
     values = dict(R2_BACKUP_ACCOUNT_ID=account, R2_BACKUP_BUCKET=BUCKET,
                   R2_BACKUP_ACCESS_KEY_ID=key, R2_BACKUP_SECRET_ACCESS_KEY=secret,
-                  BACKUP_AGE_RECIPIENT=recipient, BACKUP_RETENTION_DAYS=35, BACKUP_EXPIRY_ENABLED='false')
+                  BACKUP_AGE_RECIPIENT=recipient, BACKUP_RETENTION_DAYS='35', BACKUP_EXPIRY_ENABLED='false')
     # Write as the service user. No privileged writes beneath its home.
     os.setgroups([])
     os.setgid(who.pw_gid)
