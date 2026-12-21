@@ -222,9 +222,13 @@ def clean_tree(path, store, sha):
     return walk(path) and not tracked
 
 
+def process_paths():
+    return Path("/proc").iterdir()
+
+
 def busy(root):
     protected = set()
-    for p in Path("/proc").iterdir():
+    for p in process_paths():
         if not p.name.isdecimal():
             continue
         try:

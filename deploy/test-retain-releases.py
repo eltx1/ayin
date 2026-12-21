@@ -49,6 +49,11 @@ class Retention(unittest.TestCase):
         self.enable = self.home / ".ayin-release-retention"
         self.enable.write_text("enable-v1-keep-5")
         self.enable.chmod(0o600)
+        # Runner daemons may be non-dumpable even under our UID. Model the
+        # fixture's process namespace here. Production still inspects all PIDs.
+        processes = patch.object(r, "process_paths", lambda: [Path("/proc") / str(os.getpid())])
+        processes.start()
+        self.addCleanup(processes.stop)
         guard = patch.object(r, "healthy", lambda sha: None)
         guard.start()
         self.addCleanup(guard.stop)
@@ -69,6 +74,20 @@ class Retention(unittest.TestCase):
         self.assertTrue((self.repo/'server.js').is_file())
         self.assertEqual(r.git(self.home/'.release-sources.git','show',self.sha+':server.js'),b'sample')
         self.assertTrue((self.root/'not-a-release').exists())
+
+    def test_unreadable_process_aborts_before_pruning(self):
+        with patch.object(os, "readlink", side_effect=PermissionError), self.assertRaises(PermissionError):
+            r.busy(self.root)
+        with patch.object(r, "busy", side_effect=PermissionError), self.assertRaises(PermissionError):
+            r.prune(self.home, apply=True)
+        self.assertTrue(all(p.is_dir() for p in self.releases))
+
+    def test_other_process_working_directory_protected(self):
+        with subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.stdin.read()"],
+                              cwd=self.releases[0], stdin=subprocess.PIPE) as child:
+            with patch.object(r, "process_paths", lambda: [Path("/proc") / str(child.pid)]):
+                self.assertIn(self.releases[0], r.busy(self.root))
+            child.stdin.close()
 
     def test_rollback_and_open_files(self):
         self.current.unlink()
@@ -218,6 +237,7 @@ module = runpy.run_path(sys.argv.pop(1))
 scope = module["main"].__globals__
 scope["HOME"] = pathlib.Path(sys.argv.pop(1))
 scope["healthy"] = lambda sha: None
+scope["process_paths"] = lambda: [pathlib.Path("/proc") / str(os.getpid())]
 scope["history"] = lambda store, current: {module["commit"](current)}
 scope["clean_tree"] = lambda *args: True
 module["main"]()
