@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   restore-drill:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -78,6 +78,7 @@ jobs:
           bash -n deploy/postgres/restore-drill.sh
           bash -n deploy/postgres/test-backup-restore.sh
           bash -n deploy/postgres/install-backup-timer.sh
+          python3 -I -B deploy/postgres/test-r2-archive.py
           node --check deploy/postgres/restore-smoke.mjs
 
       - name: Run encrypted backup and restore drill

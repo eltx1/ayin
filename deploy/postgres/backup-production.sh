@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=deploy/postgres/backup-common.sh
 source "$SCRIPT_DIR/backup-common.sh"
 
-for command in age date flock git ionice jq mktemp nice node pg_dump pg_restore psql sha256sum stat; do
+for command in age date flock git ionice jq mktemp nice pg_dump pg_restore psql sha256sum stat; do
   ayin_require_command "$command"
 done
 
@@ -15,7 +15,7 @@ if [[ "$STORAGE_MODE" == "filesystem" ]]; then
   [[ "${APP_ENV:-}" == "test" ]] || ayin_backup_fail "filesystem backup storage is allowed only with APP_ENV=test"
 else
   [[ "$STORAGE_MODE" == "r2" ]] || ayin_backup_fail "unsupported backup storage mode '$STORAGE_MODE'"
-  ayin_require_command aws
+  ayin_select_r2_client
 fi
 
 if [[ "${APP_ENV:-production}" == "test" ]]; then
@@ -161,6 +161,8 @@ store_put() {
     [[ ! -e "$destination" ]] || ayin_backup_fail "immutable backup object already exists: $key"
     install -d -m 700 "$(dirname "$destination")"
     install -m 600 "$source" "$destination"
+  elif [[ "$AYIN_R2_CLIENT" == boto3 ]]; then
+    ayin_archive_transfer put "$key" "$source"
   else
     if ayin_r2 s3api head-object --bucket "$AYIN_BACKUP_R2_BUCKET" --key "$key" >/dev/null 2>&1; then
       ayin_backup_fail "immutable backup object already exists: $key"
@@ -180,6 +182,8 @@ store_get() {
   if [[ "$STORAGE_MODE" == "filesystem" ]]; then
     cp -- "${AYIN_BACKUP_LOCAL_STORE:?}/$key" "$destination"
     chmod 600 "$destination"
+  elif [[ "$AYIN_R2_CLIENT" == boto3 ]]; then
+    ayin_archive_transfer get "$key" "$destination"
   else
     ayin_r2 s3api get-object --bucket "$AYIN_BACKUP_R2_BUCKET" --key "$key" "$destination" >/dev/null
     chmod 600 "$destination"
@@ -215,6 +219,7 @@ fi
 
 CURRENT_STAGE="retention"
 if [[ "$STORAGE_MODE" == "r2" ]] && ayin_backup_expiry_approved; then
+  ayin_require_command aws
   CUTOFF_EPOCH="$(( $(date +%s) - AYIN_BACKUP_RETENTION_DAYS * 86400 ))"
   RETENTION_LISTING="$(ayin_r2 s3api list-objects-v2 \
     --bucket "$AYIN_BACKUP_R2_BUCKET" \

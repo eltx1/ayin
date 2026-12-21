@@ -115,6 +115,23 @@ ayin_backup_expiry_approved() {
   [[ "$setting" == "BACKUP_EXPIRY_ENABLED=true" ]]
 }
 
+ayin_select_r2_client() {
+  if /usr/bin/python3 -I -c 'import boto3' 2>/dev/null; then
+    AYIN_R2_CLIENT=boto3
+  else
+    ayin_require_command aws
+    AYIN_R2_CLIENT=aws
+  fi
+}
+
+ayin_archive_transfer() {
+  AWS_ACCESS_KEY_ID="$AYIN_BACKUP_R2_ACCESS_KEY_ID" \
+  AWS_SECRET_ACCESS_KEY="$AYIN_BACKUP_R2_SECRET_ACCESS_KEY" \
+  AWS_EC2_METADATA_DISABLED=true AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+  AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+    /usr/bin/python3 -I "$SCRIPT_DIR/r2-archive.py" "$AYIN_BACKUP_R2_ACCOUNT_ID" "$1" "$AYIN_BACKUP_R2_BUCKET" "$2" "$3"
+}
+
 ayin_r2() {
   AWS_ACCESS_KEY_ID="$AYIN_BACKUP_R2_ACCESS_KEY_ID" \
   AWS_SECRET_ACCESS_KEY="$AYIN_BACKUP_R2_SECRET_ACCESS_KEY" \

@@ -21,7 +21,7 @@ IDENTITY_FILE="${AYIN_RESTORE_AGE_IDENTITY_FILE:-}"
 ayin_require_private_file "$IDENTITY_FILE"
 
 if [[ "$SOURCE_MODE" == "r2" ]]; then
-  ayin_require_command aws
+  ayin_select_r2_client
   ayin_load_backup_storage
 elif [[ "$SOURCE_MODE" == "filesystem" ]]; then
   [[ "${APP_ENV:-}" == "test" ]] || ayin_backup_fail "filesystem restore source is allowed only with APP_ENV=test"
@@ -114,6 +114,8 @@ source_get() {
   if [[ "$SOURCE_MODE" == "filesystem" ]]; then
     cp -- "${AYIN_BACKUP_LOCAL_STORE:?AYIN_BACKUP_LOCAL_STORE is required}/$key" "$destination"
     chmod 600 "$destination"
+  elif [[ "$AYIN_R2_CLIENT" == boto3 ]]; then
+    ayin_archive_transfer get "$key" "$destination"
   else
     ayin_r2 s3api get-object --bucket "$AYIN_BACKUP_R2_BUCKET" --key "$key" "$destination" >/dev/null
     chmod 600 "$destination"
